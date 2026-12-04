@@ -94,16 +94,23 @@ export async function liveSessions(): Promise<LiveSession[]> {
   const list = JSON.parse(out.stdout) as Array<Record<string, unknown>>
   return list
     .filter(s => typeof s.cwd === 'string' && typeof s.sessionId === 'string')
-    .map(s => ({
-      id: typeof s.id === 'string' ? s.id : undefined,
-      sessionId: s.sessionId as string,
-      pid: typeof s.pid === 'number' ? s.pid : undefined,
-      cwd: s.cwd as string,
-      kind: s.kind === 'background' ? 'background' : 'interactive',
-      name: typeof s.name === 'string' ? s.name : undefined,
-      startedAt: typeof s.startedAt === 'number' ? s.startedAt : 0,
-      status: String(s.status ?? s.state ?? 'unknown'),
-    }))
+    .map(s => {
+      // A background session reports both: `status` is how its terminal looks
+      // (idle), `state` is what it is actually doing (blocked on a permission).
+      // For those, `state` is the one worth showing; interactive has only `status`.
+      const kind = s.kind === 'background' ? ('background' as const) : ('interactive' as const)
+      const status = kind === 'background' ? (s.state ?? s.status) : (s.status ?? s.state)
+      return {
+        id: typeof s.id === 'string' ? s.id : undefined,
+        sessionId: s.sessionId as string,
+        pid: typeof s.pid === 'number' ? s.pid : undefined,
+        cwd: s.cwd as string,
+        kind,
+        name: typeof s.name === 'string' ? s.name : undefined,
+        startedAt: typeof s.startedAt === 'number' ? s.startedAt : 0,
+        status: String(status ?? 'unknown'),
+      }
+    })
 }
 
 /** The transcripts, through the scanner the plugin already uses. */

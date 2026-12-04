@@ -244,7 +244,11 @@ export function buildSnapshot(input: {
     const working = b.live.filter(l => l.status === 'busy' || l.status === 'running').length
     const sessionBranch = b.live.find(l => (l.status === 'busy' || l.status === 'running') && l.branch)?.branch
     const blocked = b.live.filter(l => l.status === 'blocked').length
-    const unfinishedList = b.sessions.filter(s => isUnfinished(s, []))
+    // A session you still have open is not a session that was cut off, even
+    // when its last transcript entry is a prompt with no reply yet — that is
+    // just you sitting at the prompt.
+    const liveIds = new Set(b.live.map(l => l.sessionId))
+    const unfinishedList = b.sessions.filter(s => !liveIds.has(s.id) && isUnfinished(s, []))
     const recent = unfinishedList.filter(s => s.end && Date.parse(s.end) > now - 3 * DAY_MS)
     const lastEnd = b.sessions.reduce<number | undefined>((max, s) => {
       const at = s.end ? Date.parse(s.end) : undefined
@@ -364,7 +368,7 @@ export function buildDetail(input: {
         files: s.files ?? [],
         edits: s.edits ?? 0,
         commands: s.commands ?? 0,
-        isUnfinished: isUnfinished(s, []),
+        isUnfinished: l === undefined && isUnfinished(s, []),
         isLive: l !== undefined,
         liveStatus: l?.status,
         liveKind: l?.kind,
