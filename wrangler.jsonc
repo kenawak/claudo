@@ -7,12 +7,15 @@
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./site"
-  }
-  // To put this on claudo.kenawak.dev, deploy from the Cloudflare account that
-  // owns the kenawak.dev zone (this one does not) and add:
-  //
-  //   "routes": [{ "pattern": "claudo.kenawak.dev", "custom_domain": true }]
-  //
-  // Cloudflare then creates the hostname, its certificate and the DNS record.
-  // A CNAME from another account's zone to *.workers.dev is refused (1014).
+  },
+  // The kenawak.dev zone is in this same Cloudflare account, so deploying
+  // creates the hostname, its certificate and the DNS record. Both must be
+  // the same account: a CNAME from another account's zone to *.workers.dev
+  // is refused (error 1014).
+  "routes": [
+    {
+      "pattern": "claudo.kenawak.dev",
+      "custom_domain": true
+    }
+  ]
 }
