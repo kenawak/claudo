@@ -4,19 +4,24 @@
    means running, JetBrains Mono for anything a machine would print. */
 
 :root {
-  --bg: #0f172a;
-  --card: #1b2336;
-  --elevated: #212a40;
-  --muted: #272f42;
-  --fg: #f8fafc;
-  --dim: #94a3b8;
-  --line: #1e2a3f;
-  --line-strong: #475569;
-  --accent: #22c55e;
-  --on-accent: #0f172a;
-  --danger: #ef4444;
-  --warn: #f59e0b;
-  --info: #818cf8;
+  /* "Instrument", the same tokens the board ships, in OKLCH: a blue-cast
+     near-black where the running-green is the only loud hue. Every pair
+     clears WCAG AA, tightest 3.44:1 on the control border. */
+  --bg: oklch(0.165 0.016 250);
+  --card: oklch(0.215 0.016 250);
+  --elevated: oklch(0.255 0.014 250);
+  --muted: oklch(0.285 0.014 250);
+  --code: oklch(0.13 0.016 250);
+  --fg: oklch(0.97 0.006 250);
+  --fg-soft: oklch(0.88 0.012 250);
+  --dim: oklch(0.73 0.022 250);
+  --line: oklch(0.275 0.016 250);
+  --line-strong: oklch(0.515 0.019 250);
+  --accent: oklch(0.8 0.19 148);
+  --on-accent: oklch(0.165 0.016 250);
+  --danger: oklch(0.68 0.19 22);
+  --warn: oklch(0.8 0.15 78);
+  --info: oklch(0.75 0.13 266);
   --radius: 10px;
   --sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -39,7 +44,7 @@ body {
 
 a { color: inherit; }
 ::selection { background: var(--accent); color: var(--on-accent); }
-:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 6px; }
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; border-radius: 6px; }
 
 .wrap { width: 100%; max-width: var(--page); margin: 0 auto; padding: 0 20px; }
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
@@ -66,8 +71,8 @@ header.nav {
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -0.02em; text-decoration: none; }
 .mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--accent); color: var(--on-accent); }
 .nav-links { margin-left: auto; display: flex; align-items: center; gap: 6px; }
-.nav-links a { font-size: 14px; color: var(--dim); text-decoration: none; padding: 8px 10px; border-radius: 8px; }
-.nav-links a:hover { color: var(--fg); background: var(--card); }
+.nav-links a:not(.btn) { font-size: 14px; color: var(--dim); text-decoration: none; padding: 8px 10px; border-radius: 8px; }
+.nav-links a:not(.btn):hover { color: var(--fg); background: var(--card); }
 
 .btn {
   display: inline-flex; align-items: center; gap: 8px;
@@ -87,7 +92,7 @@ header.nav {
 .hero { position: relative; padding: 72px 0 40px; overflow: hidden; }
 .hero::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+  background-image: radial-gradient(color-mix(in oklab, var(--dim) 18%, transparent) 1px, transparent 1px);
   background-size: 18px 18px;
   mask-image: radial-gradient(90% 70% at 20% 0%, #000, transparent 72%);
 }
@@ -107,13 +112,13 @@ h1 {
   font-weight: 700;
   max-width: 17ch;
 }
-.lede { margin: 18px 0 0; max-width: 62ch; font-size: clamp(16px, 1.6vw, 18px); color: #cbd5e1; }
+.lede { margin: 18px 0 0; max-width: 62ch; font-size: clamp(16px, 1.6vw, 18px); color: var(--fg-soft); }
 .cta-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 28px; }
 
 .cmd {
   display: flex; align-items: center; gap: 10px;
   padding: 10px 10px 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius);
-  background: #0b1220; font-family: var(--mono); font-size: 13px;
+  background: var(--code); font-family: var(--mono); font-size: 13px;
 }
 .cmd span { color: var(--accent); }
 .copy {
@@ -129,7 +134,7 @@ h1 {
   box-shadow: 0 40px 80px -40px rgba(0, 0, 0, .9);
 }
 .shot-bar { display: flex; align-items: center; gap: 7px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--card); }
-.tl { width: 10px; height: 10px; border-radius: 999px; background: #334155; }
+.tl { width: 10px; height: 10px; border-radius: 999px; background: var(--muted); }
 .shot-url { margin-left: 10px; font-family: var(--mono); font-size: 11px; color: var(--dim); }
 .board { display: grid; grid-template-columns: 170px 1fr; min-height: 300px; }
 .board-side { border-right: 1px solid var(--line); padding: 14px 10px; }
@@ -150,10 +155,10 @@ h1 {
   display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
   padding: 3px 8px; border-radius: 7px; font-family: var(--mono); font-size: 11px;
 }
-.c-live { background: rgba(34, 197, 94, .12); color: var(--accent); }
-.c-blocked { background: rgba(239, 68, 68, .12); color: var(--danger); }
-.c-ship { background: rgba(129, 140, 248, .12); color: var(--info); }
-.c-stall { background: rgba(245, 158, 11, .12); color: var(--warn); }
+.c-live { background: color-mix(in oklab, var(--accent) 14%, transparent); color: var(--accent); }
+.c-blocked { background: color-mix(in oklab, var(--danger) 14%, transparent); color: var(--danger); }
+.c-ship { background: color-mix(in oklab, var(--info) 14%, transparent); color: var(--info); }
+.c-stall { background: color-mix(in oklab, var(--warn) 14%, transparent); color: var(--warn); }
 .num { font-family: var(--mono); text-align: right; white-space: nowrap; }
 
 /* The live strip, as the product draws it. */
@@ -163,7 +168,7 @@ h1 {
 .strip-row b { font-weight: 600; }
 .strip-row .path { font-size: 11px; }
 .strip-state { margin-left: auto; font-size: 11px; color: var(--dim); }
-.strip-recap { margin: 3px 0 14px 16px; font-size: 13px; color: #cbd5e1; max-width: 78ch; }
+.strip-recap { margin: 3px 0 14px 16px; font-size: 13px; color: var(--fg-soft); max-width: 78ch; }
 .strip-recap:last-of-type { margin-bottom: 10px; }
 .strip-foot { padding-top: 9px; border-top: 1px solid var(--line); font-size: 11px; color: var(--dim); }
 
@@ -190,7 +195,7 @@ h2 { margin: 10px 0 0; font-size: clamp(25px, 3.2vw, 34px); line-height: 1.12; l
 
 pre {
   margin: 0; padding: 18px; overflow-x: auto;
-  border: 1px solid var(--line-strong); border-radius: 12px; background: #0b1220;
+  border: 1px solid var(--line-strong); border-radius: 12px; background: var(--code);
   font-family: var(--mono); font-size: 13px; line-height: 1.75;
 }
 pre .c { color: var(--dim); }

@@ -62,7 +62,10 @@ Bun's in the daemon), so both write the store identically.
 
 ### Design
 
-The page follows `design-system/claudo-board/MASTER.md`: dark (OLED slate), one
+The page follows `design-system/claudo-board/MASTER.md` for structure and type;
+its palette was then re-chosen with the `impeccable` skill and is the authority
+now — "Instrument", written in OKLCH in `web/theme.css` and mirrored in
+`site/styles.css`. A blue-cast near-black, one
 green that only ever means *running*, IBM Plex Sans with JetBrains Mono for every
 number and state, dense 8–32px spacing, and an app-shell layout — sidebar,
 filterable table, detail panel. Light mode is deliberately not offered; the

@@ -9,26 +9,33 @@
    ──────────────────────────────────────────────────────────────────────── */
 
 :root {
-  --color-primary: #1e293b;
-  --color-on-primary: #ffffff;
-  --color-secondary: #334155;
-  --color-accent: #22c55e;
-  --color-on-accent: #0f172a;
-  --color-background: #0f172a;
-  --color-foreground: #f8fafc;
-  --color-card: #1b2336;
-  --color-muted: #272f42;
-  --color-muted-foreground: #94a3b8;
-  --color-border: #475569;
-  --color-destructive: #ef4444;
-  --color-ring: #ffffff;
+  /* "Instrument": a blue-cast near-black where the running-green is the only
+     loud hue. Written in OKLCH so the surface steps are even in perceived
+     lightness rather than even in hex, and so chroma can be pulled back near
+     black without the greys turning muddy. Every pair below clears WCAG AA;
+     the tightest is the control border at 3.44:1. */
+  --color-primary: oklch(0.255 0.014 250);
+  --color-on-primary: oklch(0.97 0.006 250);
+  --color-secondary: oklch(0.285 0.014 250);
+  --color-accent: oklch(0.8 0.19 148);
+  --color-on-accent: oklch(0.165 0.016 250);
+  --color-background: oklch(0.165 0.016 250);
+  --color-foreground: oklch(0.97 0.006 250);
+  --color-card: oklch(0.215 0.016 250);
+  --color-muted: oklch(0.285 0.014 250);
+  --color-muted-foreground: oklch(0.73 0.022 250);
+  --color-border: oklch(0.515 0.019 250);
+  --color-destructive: oklch(0.68 0.19 22);
+  /* The focus ring belongs to the palette, not to the browser's white. */
+  --color-ring: oklch(0.97 0.006 250);
 
-  /* Extensions: the master palette has no "waiting" or "cost" hue, and a
-     dense board needs both. Same slate family, same saturation. */
-  --color-warning: #f59e0b;
-  --color-info: #818cf8;
-  --color-divider: #1e2a3f;
-  --color-elevated: #212a40;
+  /* The master palette has no "waiting" or "cost" hue and a dense board needs
+     both. Same lightness band as the others so no status shouts louder than
+     its meaning. */
+  --color-warning: oklch(0.8 0.15 78);
+  --color-info: oklch(0.75 0.13 266);
+  --color-divider: oklch(0.275 0.016 250);
+  --color-elevated: oklch(0.255 0.014 250);
 
   /* Density 8/10 → 8-32px scale. */
   --space-1: 4px;
@@ -89,6 +96,7 @@
   input {
     font: inherit;
     color: inherit;
+    caret-color: var(--color-accent);
   }
   ::placeholder {
     color: var(--color-muted-foreground);
