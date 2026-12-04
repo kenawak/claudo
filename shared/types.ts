@@ -48,6 +48,13 @@ export type SessionSummary = {
   costUSD?: number
   tokens: Tokens
   models: string[]
+  /** What the session said last — its own account of where it got to. */
+  recap?: string
+  /** Absolute paths it edited or wrote, most recent last. */
+  files?: string[]
+  edits?: number
+  commands?: number
+  toolCalls?: number
 }
 
 export type Scan = {

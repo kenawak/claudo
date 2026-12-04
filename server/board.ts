@@ -64,6 +64,11 @@ export type SessionCard = {
   lastPrompt?: string
   branch?: string
   resume: string
+  /** The session's own last words, and what it touched. */
+  recap?: string
+  files: string[]
+  edits: number
+  commands: number
   isUnfinished: boolean
   isLive: boolean
   liveStatus?: string
@@ -335,6 +340,10 @@ export function buildDetail(input: {
         lastPrompt: s.lastPrompt,
         branch: s.branch,
         resume: resumeCommand(s),
+        recap: s.recap,
+        files: s.files ?? [],
+        edits: s.edits ?? 0,
+        commands: s.commands ?? 0,
         isUnfinished: isUnfinished(s, []),
         isLive: l !== undefined,
         liveStatus: l?.status,

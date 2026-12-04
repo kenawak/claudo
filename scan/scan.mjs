@@ -11,7 +11,7 @@ import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 
-const CACHE_VERSION = 3
+const CACHE_VERSION = 4
 const LIVE_MS = 3 * 60 * 1000
 
 const args = process.argv.slice(2)
@@ -34,6 +34,9 @@ const textOf = content => {
     .map(b => b.text)
     .join('\n')
 }
+
+// Tools that change the repo, so the recap can say what a session touched.
+const EDIT_TOOLS = /^(Edit|Write|MultiEdit|NotebookEdit|str_replace|create_file)/i
 
 const isToolResult = content =>
   Array.isArray(content) && content.some(b => b && b.type === 'tool_result')
@@ -73,9 +76,15 @@ async function summarize(path) {
     costUSD: undefined,
     tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     models: [],
+    recap: undefined,
+    files: [],
+    edits: 0,
+    commands: 0,
+    toolCalls: 0,
   }
   const seen = new Set()
   const models = new Set()
+  const files = new Set()
   let ledger
 
   const lines = createInterface({ input: createReadStream(path), crlfDelay: Infinity })
@@ -141,6 +150,20 @@ async function summarize(path) {
           break
         }
         if (m.model) models.add(m.model)
+        // What the session actually did: its last words, and what it touched.
+        const said = textOf(m.content).trim()
+        if (said) s.recap = said
+        for (const block of Array.isArray(m.content) ? m.content : []) {
+          if (!block || block.type !== 'tool_use') continue
+          s.toolCalls += 1
+          const input = block.input ?? {}
+          if (EDIT_TOOLS.test(block.name ?? '')) {
+            s.edits += 1
+            if (typeof input.file_path === 'string') files.add(input.file_path)
+          } else if (block.name === 'Bash') {
+            s.commands += 1
+          }
+        }
         if (m.usage && m.id && !seen.has(m.id)) {
           seen.add(m.id)
           s.tokens.input += m.usage.input_tokens ?? 0
@@ -174,6 +197,9 @@ async function summarize(path) {
     if (t.input + t.output + t.cacheRead + t.cacheWrite > 0) s.tokens = t
   }
   s.models = [...models]
+  // Keep the recap short: the board shows it, it does not replay the session.
+  if (s.recap && s.recap.length > 700) s.recap = `${s.recap.slice(0, 699).trimEnd()}…`
+  s.files = [...files].slice(-12)
   return s
 }
 

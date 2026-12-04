@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { type ProjectDetail, type SessionCard, api } from './api'
 import { clip, money, shortPath, spend } from '../shared/format'
@@ -9,8 +9,11 @@ import { sessionTone, statusOf } from './status'
 import { Button, Chip, Empty, IconButton, QuickAdd, Section } from './ui'
 
 function SessionRow({ session, onCopy }: { session: SessionCard; onCopy: (text: string, what: string) => void }) {
+  const [isOpen, setOpen] = useState(false)
   const tone = session.isLive ? 'accent' : sessionTone(session.state)
   const state = session.isLive ? (session.liveStatus ?? 'open') : session.state
+  const names = session.files.map(f => f.split('/').pop() ?? f)
+  const unique = [...new Set(names)]
   return (
     <li className="border-b border-line py-2.5 last:border-b-0 last:pb-0">
       <div className="flex items-start justify-between gap-2">
@@ -20,11 +23,41 @@ function SessionRow({ session, onCopy }: { session: SessionCard; onCopy: (text: 
         </Chip>
       </div>
       {session.why && <p className="mt-0.5 text-[12px] text-fg/70">{session.why}</p>}
+
+      {session.recap && (
+        <button
+          type="button"
+          onClick={() => setOpen(v => !v)}
+          aria-expanded={isOpen}
+          className="mt-1.5 block w-full rounded-base border border-line bg-card px-2.5 py-2 text-left transition-colors hover:border-line-strong"
+        >
+          <span className="label flex items-center gap-1">
+            {session.isLive ? 'saying now' : 'ended with'}
+            <Icon name="chevron" className={`!size-[11px] transition-transform ${isOpen ? 'rotate-90' : ''}`} />
+          </span>
+          <span className={`mt-0.5 block whitespace-pre-wrap text-[12px] leading-snug text-fg/80 ${isOpen ? '' : 'line-clamp-2'}`}>
+            {session.recap}
+          </span>
+        </button>
+      )}
+
+      {isOpen && unique.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {unique.slice(0, 10).map(name => (
+            <span key={name} className="mono rounded bg-muted px-1.5 py-0.5 text-[10px] text-dim">
+              {name}
+            </span>
+          ))}
+        </div>
+      )}
+
       <p className="mono mt-1 text-[10.5px] text-dim">
         {[
           session.end ? ago(Date.parse(session.end)) : 'running',
           money(session.costUSD),
           `${session.prompts}p`,
+          session.edits > 0 ? `${session.edits} edits` : '',
+          session.commands > 0 ? `${session.commands} cmds` : '',
           session.branch,
         ]
           .filter(Boolean)
@@ -67,7 +100,12 @@ function TodoRow({ todo, today, onChanged }: { todo: Todo; today: string; onChan
         <Icon name="check" className="!size-[11px] !stroke-[2.6]" />
       </button>
       <div className="min-w-0 flex-1">
-        <p className={`text-[12.5px] leading-snug ${todo.isDone ? 'text-dim line-through' : ''}`}>{todo.text}</p>
+        <p
+          title={todo.text}
+          className={`text-[12.5px] leading-snug ${todo.isDone ? 'line-clamp-1 text-dim line-through' : 'line-clamp-2'}`}
+        >
+          {todo.text}
+        </p>
         <p className="mono text-[10px] text-dim">
           <span className={!todo.isDone && todo.due < today ? 'text-danger' : ''}>
             {todo.isDone ? 'done' : dayLabel(todo.due, today)}
@@ -113,7 +151,7 @@ export function DetailPanel({
   const unfinished = detail.sessions.filter(s => !s.isLive && s.isUnfinished)
   const history = detail.sessions.filter(s => !s.isLive && !s.isUnfinished).slice(0, 12)
   const open = detail.todos.filter(t => !t.isDone)
-  const done = detail.todos.filter(t => t.isDone).slice(0, 4)
+  const done = detail.todos.filter(t => t.isDone).slice(0, 2)
 
   return (
     <aside
@@ -155,41 +193,6 @@ export function DetailPanel({
         </div>
       </header>
 
-      <div className="grid grid-cols-3 gap-px border-b border-line bg-line">
-        {(
-          [
-            ['today', spend(card.spend.today)],
-            ['7 days', spend(card.spend.week)],
-            ['30 days', spend(card.spend.month)],
-          ] as const
-        ).map(([label, value]) => (
-          <div key={label} className="bg-bg px-4 py-2.5">
-            <p className="label">{label}</p>
-            <p className="mono text-[15px] font-semibold">{value}</p>
-          </div>
-        ))}
-      </div>
-
-      {live.length > 0 && (
-        <Section icon="zap" title="Open now" count={live.length}>
-          <ul>
-            {live.map(s => (
-              <SessionRow key={s.id} session={s} onCopy={onCopy} />
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      {unfinished.length > 0 && (
-        <Section icon="alert" title="Left unfinished" count={unfinished.length}>
-          <ul>
-            {unfinished.map(s => (
-              <SessionRow key={s.id} session={s} onCopy={onCopy} />
-            ))}
-          </ul>
-        </Section>
-      )}
-
       <Section icon="todo" title="Todos" count={`${open.length} open`}>
         <div className="mb-2">
           <QuickAdd
@@ -219,6 +222,41 @@ export function DetailPanel({
           </ul>
         )}
       </Section>
+
+      {live.length > 0 && (
+        <Section icon="zap" title="Open now" count={live.length}>
+          <ul>
+            {live.map(s => (
+              <SessionRow key={s.id} session={s} onCopy={onCopy} />
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {unfinished.length > 0 && (
+        <Section icon="alert" title="Left unfinished" count={unfinished.length}>
+          <ul>
+            {unfinished.map(s => (
+              <SessionRow key={s.id} session={s} onCopy={onCopy} />
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      <div className="grid grid-cols-3 gap-px border-b border-line bg-line">
+        {(
+          [
+            ['today', spend(card.spend.today)],
+            ['7 days', spend(card.spend.week)],
+            ['30 days', spend(card.spend.month)],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label} className="bg-bg px-4 py-2.5">
+            <p className="label">{label}</p>
+            <p className="mono text-[15px] font-semibold">{value}</p>
+          </div>
+        ))}
+      </div>
 
       {git && (
         <Section icon="branch" title="Working tree">
