@@ -53,6 +53,7 @@ here is in the `/todo` pane and in Claude's context on the next session.
 | `web/` | the page: React and Tailwind, served and transpiled by Bun with no build step |
 | `scan/scan.mjs` | the transcript reader, cached by file size and mtime |
 | `design-system/claudo-board/` | the generated design system the page is built from: `MASTER.md`, `tokens.css`, `tokens.json` |
+| `site/` | the product page: two static files, no build, open `site/index.html` or serve the folder |
 
 The rule that keeps this from sprawling: **nothing is defined twice.** The plugin
 does not own logic the daemon needs, and the page does not restate a type the
