@@ -41,6 +41,8 @@ export type ProjectCard = {
 
 export type Snapshot = {
   generatedAt: number
+  /** When the daemon started. A change means new code is being served. */
+  serverStartedAt: number
   tz: number
   today: string
   scan: { status: 'ready' | 'failed'; at?: number; error?: string; days: number }
@@ -177,6 +179,7 @@ const ORDER: Record<ProjectStatus, number> = { live: 0, blocked: 1, shipping: 2,
 
 export function buildSnapshot(input: {
   now: number
+  serverStartedAt: number
   tz: number
   sessions: SessionSummary[]
   live: LiveSession[]
@@ -188,7 +191,7 @@ export function buildSnapshot(input: {
   scan: Snapshot['scan']
   liveError?: string
 }): Snapshot {
-  const { now, tz, sessions, live, prefs, todos, features, gits, roots, scan, liveError } = input
+  const { now, serverStartedAt, tz, sessions, live, prefs, todos, features, gits, roots, scan, liveError } = input
   const today = dayOf(now, tz)
   const week = addDays(today, -6)
   const month = addDays(today, -29)
@@ -319,6 +322,7 @@ export function buildSnapshot(input: {
   const visible = projects.filter(p => !p.archived)
   return {
     generatedAt: now,
+    serverStartedAt,
     tz,
     today,
     scan,

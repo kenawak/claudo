@@ -141,6 +141,7 @@ function refresh(opts: { rescan?: boolean } = {}) {
 
       state.snapshot = buildSnapshot({
         now,
+        serverStartedAt: startedAt,
         tz: state.tz,
         sessions: state.sessions,
         live: state.live,

@@ -35,11 +35,21 @@ export function useBoard() {
   const [snapshot, setSnapshot] = useState<Snapshot | undefined>()
   const [isConnected, setConnected] = useState(false)
   const [error, setError] = useState<string | undefined>()
+  const servedBy = useRef<number | undefined>(undefined)
 
   useEffect(() => {
     const source = new EventSource('/api/events')
     source.addEventListener('board', event => {
-      setSnapshot(JSON.parse((event as MessageEvent<string>).data) as Snapshot)
+      const next = JSON.parse((event as MessageEvent<string>).data) as Snapshot
+      // The daemon restarting means it is serving a newer page than the one
+      // running here. An open board would otherwise keep the old code for
+      // hours, which looks exactly like a feature that was never shipped.
+      if (servedBy.current !== undefined && servedBy.current !== next.serverStartedAt) {
+        location.reload()
+        return
+      }
+      servedBy.current = next.serverStartedAt
+      setSnapshot(next)
       setConnected(true)
       setError(undefined)
     })
