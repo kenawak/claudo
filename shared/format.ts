@@ -19,6 +19,26 @@ export const money = (usd: number | undefined) =>
 /** Spend where zero is a real answer, not noise. */
 export const spend = (usd: number | undefined) => (usd === 0 ? '$0' : money(usd))
 
+/**
+ * A recap is written as markdown for a terminal. On the board it is read as a
+ * line of prose, so the markers are noise: strip them, keep the words.
+ */
+export function plain(text: string) {
+  return text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/(^|[\s(])[*_]([^*_\n]+)[*_]/g, '$1$2')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s{0,3}[-*+]\s+/gm, '')
+    .replace(/^\s{0,3}>\s?/gm, '')
+    .trim()
+}
+
+/** The same, flattened to one line. */
+export const oneLine = (text: string) => plain(text).replace(/\s+/g, ' ')
+
 export const clip = (text: string, max: number) =>
   text.length <= max ? text : `${text.slice(0, Math.max(1, max - 1)).trimEnd()}…`
 

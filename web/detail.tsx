@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { type ProjectDetail, type SessionCard, api } from './api'
-import { clip, money, shortPath, spend } from '../shared/format'
+import { clip, money, oneLine, plain, shortPath, spend } from '../shared/format'
 import { ago, dayLabel } from '../shared/time'
 import type { Todo } from '../shared/types'
 import { Icon } from './icons'
@@ -36,7 +36,7 @@ function SessionRow({ session, onCopy }: { session: SessionCard; onCopy: (text: 
             <Icon name="chevron" className={`!size-[11px] transition-transform ${isOpen ? 'rotate-90' : ''}`} />
           </span>
           <span className={`mt-0.5 block whitespace-pre-wrap text-[12px] leading-snug text-fg/80 ${isOpen ? '' : 'line-clamp-2'}`}>
-            {session.recap}
+            {isOpen ? plain(session.recap) : oneLine(session.recap)}
           </span>
         </button>
       )}
@@ -207,26 +207,40 @@ export function DetailPanel({
           {live.map(s => {
             const isWorking = s.liveStatus === 'busy' || s.liveStatus === 'running'
             return (
-              <li key={s.id} className="flex items-center gap-2 py-[3px]">
-                {isWorking ? <span className="dot-live" /> : <span className="size-[7px] shrink-0 rounded-full bg-dim" />}
-                <span className="truncate text-[12.5px] font-medium">{s.name}</span>
-                {s.branch && <span className="mono shrink-0 truncate text-[10.5px] text-dim">{s.branch}</span>}
-                <span className={`mono ml-auto shrink-0 text-[10.5px] ${isWorking ? 'text-accent' : 'text-dim'}`}>
-                  {s.liveStatus ?? 'open'}
-                </span>
-                <button
-                  type="button"
-                  title={s.liveKind === 'background' && s.liveId ? 'Copy attach command' : 'Copy resume command'}
-                  onClick={() =>
-                    onCopy(
-                      s.liveKind === 'background' && s.liveId ? `claude attach ${s.liveId}` : s.resume,
-                      s.liveKind === 'background' ? 'Attach command copied' : 'Resume command copied',
-                    )
-                  }
-                  className="shrink-0 rounded p-1 text-dim transition-colors hover:text-fg"
-                >
-                  <Icon name="copy" className="!size-[13px]" />
-                </button>
+              <li key={s.id} className="py-1">
+                <div className="flex items-center gap-2">
+                  {isWorking ? <span className="dot-live" /> : <span className="size-[7px] shrink-0 rounded-full bg-dim" />}
+                  <span className="truncate text-[12.5px] font-medium">{s.name}</span>
+                  {s.branch && <span className="mono shrink-0 truncate text-[10.5px] text-dim">{s.branch}</span>}
+                  <span className={`mono ml-auto shrink-0 text-[10.5px] ${isWorking ? 'text-accent' : 'text-dim'}`}>
+                    {s.liveStatus ?? 'open'}
+                  </span>
+                  <button
+                    type="button"
+                    title={s.liveKind === 'background' && s.liveId ? 'Copy attach command' : 'Copy resume command'}
+                    onClick={() =>
+                      onCopy(
+                        s.liveKind === 'background' && s.liveId ? `claude attach ${s.liveId}` : s.resume,
+                        s.liveKind === 'background' ? 'Attach command copied' : 'Resume command copied',
+                      )
+                    }
+                    className="shrink-0 rounded p-1 text-dim transition-colors hover:text-fg"
+                  >
+                    <Icon name="copy" className="!size-[13px]" />
+                  </button>
+                </div>
+                {/* What it is saying right now, one line. The Sessions tab has
+                    the whole thing and the files it touched. */}
+                {s.recap && (
+                  <button
+                    type="button"
+                    onClick={() => setTab('sessions')}
+                    title="See the full recap"
+                    className="mt-0.5 block w-full truncate pl-[15px] text-left text-[11.5px] text-fg/55 transition-colors hover:text-fg/85"
+                  >
+                    {oneLine(s.recap)}
+                  </button>
+                )}
               </li>
             )
           })}
