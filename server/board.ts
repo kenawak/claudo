@@ -11,6 +11,9 @@ import type { ProjectStatus } from '../shared/types'
 const DAY_MS = 86_400_000
 const STALE_DAYS = 21
 
+/** A session open right now, joined to what the transcript knows about it. */
+export type LiveNow = LiveSession & { branch?: string; title?: string }
+
 export type ProjectCard = {
   root: string
   slug: string
@@ -23,7 +26,9 @@ export type ProjectCard = {
   note?: string
   isPinnedStatus: boolean
   lastActive?: number
-  live: LiveSession[]
+  live: LiveNow[]
+  /** The branch the working session is on — not the repo's checked-out one. */
+  sessionBranch?: string
   working: number
   unfinished: number
   sessions7d: number
@@ -97,7 +102,9 @@ const EMPTY_FEATURES: Record<FeatureState, number> = {
 
 /** How a project is going, from the signals rather than from anything you typed. */
 function health(c: {
-  live: LiveSession[]
+  live: LiveNow[]
+  /** The branch the working session is on — not the repo's checked-out one. */
+  sessionBranch?: string
   working: number
   blocked: number
   unfinishedRecent: number
@@ -116,9 +123,15 @@ function health(c: {
 
   if (c.working > 0) {
     const extra = c.live.length - c.working
+    // Say which one: "2 sessions working" is useless when you have five open.
+    const names = c.live
+      .filter(l => l.status === 'busy' || l.status === 'running')
+      .map(l => l.name ?? l.id ?? 'unnamed')
     return {
       status: 'live',
-      why: `${plural(c.working, 'session')} working now${extra > 0 ? ` · ${extra} open and idle` : ''}`,
+      why: `${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''} working now${
+        extra > 0 ? ` · ${extra} idle` : ''
+      }`,
     }
   }
   if (c.blocked > 0) {
@@ -180,7 +193,7 @@ export function buildSnapshot(input: {
   const week = addDays(today, -6)
   const month = addDays(today, -29)
 
-  const byRoot = new Map<string, { sessions: SessionSummary[]; live: LiveSession[] }>()
+  const byRoot = new Map<string, { sessions: SessionSummary[]; live: LiveNow[] }>()
   const bucket = (root: string) => {
     let b = byRoot.get(root)
     if (!b) byRoot.set(root, (b = { sessions: [], live: [] }))
@@ -188,7 +201,11 @@ export function buildSnapshot(input: {
   }
   for (const root of roots) bucket(root)
   for (const s of sessions) if (s.cwd) bucket(projectRoot(s.cwd)).sessions.push(s)
-  for (const l of live) bucket(projectRoot(l.cwd)).live.push(l)
+  const scanned = new Map(sessions.map(s => [s.id, s]))
+  for (const l of live) {
+    const known = scanned.get(l.sessionId)
+    bucket(projectRoot(l.cwd)).live.push({ ...l, branch: known?.branch, title: known?.title })
+  }
 
   // Todos carry a project name, not a path; match on the folder name.
   const todosByName = new Map<string, Todo[]>()
@@ -225,6 +242,7 @@ export function buildSnapshot(input: {
     for (const f of mine) counts[f.state] += 1
 
     const working = b.live.filter(l => l.status === 'busy' || l.status === 'running').length
+    const sessionBranch = b.live.find(l => (l.status === 'busy' || l.status === 'running') && l.branch)?.branch
     const blocked = b.live.filter(l => l.status === 'blocked').length
     const unfinishedList = b.sessions.filter(s => isUnfinished(s, []))
     const recent = unfinishedList.filter(s => s.end && Date.parse(s.end) > now - 3 * DAY_MS)
@@ -238,6 +256,7 @@ export function buildSnapshot(input: {
 
     const derived = health({
       live: b.live,
+      ...(sessionBranch ? { sessionBranch } : {}),
       working,
       blocked,
       unfinishedRecent: recent.length,
@@ -265,6 +284,7 @@ export function buildSnapshot(input: {
       note: pref.note,
       lastActive,
       live: b.live,
+      ...(sessionBranch ? { sessionBranch } : {}),
       working,
       unfinished: unfinishedList.length,
       sessions7d: b.sessions.filter(s => s.end && dayOf(Date.parse(s.end), tz) >= week).length,
@@ -315,7 +335,7 @@ export function buildSnapshot(input: {
 export function buildDetail(input: {
   card: ProjectCard
   sessions: SessionSummary[]
-  live: LiveSession[]
+  live: LiveNow[]
   todos: Todo[]
   features: Feature[]
   tz: number
@@ -351,6 +371,30 @@ export function buildDetail(input: {
         liveId: l?.id,
       }
     })
+
+  // A session that started since the last scan has no transcript summary yet,
+  // but it is the one you most want to see. Show it from what the CLI reports.
+  const known = new Set(cards.map(c => c.id))
+  for (const l of live) {
+    if (known.has(l.sessionId)) continue
+    cards.unshift({
+      id: l.sessionId,
+      name: l.name ?? 'new session',
+      state: 'live',
+      start: new Date(l.startedAt).toISOString(),
+      prompts: 0,
+      resume: `cd '${l.cwd.replace(/'/g, "'\\''")}' && claude --resume ${l.sessionId}`,
+      files: [],
+      edits: 0,
+      commands: 0,
+      isUnfinished: false,
+      isLive: true,
+      liveStatus: l.status,
+      liveKind: l.kind,
+      ...(l.id ? { liveId: l.id } : {}),
+      ...(l.branch ? { branch: l.branch } : {}),
+    })
+  }
 
   const days = new Map<string, number>()
   for (const s of sessions) {

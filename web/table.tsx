@@ -116,8 +116,16 @@ export function ProjectTable({
                 <td className="mono px-3 text-right text-[12.5px] text-dim max-md:hidden">{p.sessions7d || '—'}</td>
                 <td className="mono px-3 text-right text-[12.5px]">{money(p.spend.week)}</td>
                 <td className="mono px-3 text-[12px] text-dim max-xl:hidden">
-                  <span className="block truncate">
-                    {p.git?.branch ?? '—'}
+                  <span
+                    className="block truncate"
+                    title={
+                      p.sessionBranch && p.git?.branch && p.sessionBranch !== p.git.branch
+                        ? `the working session is on ${p.sessionBranch}; the repo is checked out at ${p.git.branch}`
+                        : undefined
+                    }
+                  >
+                    {/* The branch that matters is the one the session is on. */}
+                    <span className={p.sessionBranch ? 'text-fg/80' : ''}>{p.sessionBranch ?? p.git?.branch ?? '—'}</span>
                     {p.git && p.git.dirty > 0 && <span className="text-warn"> ●{p.git.dirty}</span>}
                     {p.git && p.git.ahead > 0 && <span className="text-info"> ↑{p.git.ahead}</span>}
                   </span>

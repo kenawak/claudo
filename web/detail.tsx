@@ -140,6 +140,7 @@ export function DetailPanel({
   const { card } = detail
   const status = statusOf(card.status)
   const panel = useRef<HTMLElement>(null)
+  const [tab, setTab] = useState<'todos' | 'sessions' | 'project'>('todos')
   const git = card.git
 
   // Opening the panel moves focus into it; Esc gives it back to the table.
@@ -152,6 +153,12 @@ export function DetailPanel({
   const history = detail.sessions.filter(s => !s.isLive && !s.isUnfinished).slice(0, 12)
   const open = detail.todos.filter(t => !t.isDone)
   const done = detail.todos.filter(t => t.isDone).slice(0, 2)
+
+  const TABS = [
+    { id: 'todos' as const, label: 'Todos', count: open.length },
+    { id: 'sessions' as const, label: 'Sessions', count: unfinished.length + history.length + live.length },
+    { id: 'project' as const, label: 'Project' },
+  ]
 
   return (
     <aside
@@ -193,109 +200,171 @@ export function DetailPanel({
         </div>
       </header>
 
-      <Section icon="todo" title="Todos" count={`${open.length} open`}>
-        <div className="mb-2">
-          <QuickAdd
-            placeholder="what needs doing here"
-            hint="start with tmr, fri or +3 to pick the day"
-            onSubmit={async value => {
-              const [first = '', ...other] = value.split(/\s+/)
-              const hasDay =
-                other.length > 0 &&
-                /^(tmr|tomorrow|today|\+\d+|mon|tue|wed|thu|fri|sat|sun|\d{4}-\d{2}-\d{2})$/i.test(first)
-              await api.addTodo({
-                text: hasDay ? other.join(' ') : value,
-                ...(hasDay ? { when: first } : {}),
-                project: card.name,
-              })
-              onChanged()
-            }}
-          />
-        </div>
-        {detail.todos.length === 0 ? (
-          <Empty>Nothing filed under this project yet.</Empty>
-        ) : (
-          <ul>
-            {[...open, ...done].map(t => (
-              <TodoRow key={t.id} todo={t} today={today} onChanged={onChanged} />
-            ))}
-          </ul>
-        )}
-      </Section>
-
+      {/* Which sessions are open, always on screen: this is the one fact that
+          should never be a click away, whichever tab you are reading. */}
       {live.length > 0 && (
-        <Section icon="zap" title="Open now" count={live.length}>
-          <ul>
-            {live.map(s => (
-              <SessionRow key={s.id} session={s} onCopy={onCopy} />
-            ))}
-          </ul>
-        </Section>
+        <ul className="border-b border-line bg-card/60 px-4 py-2.5">
+          {live.map(s => {
+            const isWorking = s.liveStatus === 'busy' || s.liveStatus === 'running'
+            return (
+              <li key={s.id} className="flex items-center gap-2 py-[3px]">
+                {isWorking ? <span className="dot-live" /> : <span className="size-[7px] shrink-0 rounded-full bg-dim" />}
+                <span className="truncate text-[12.5px] font-medium">{s.name}</span>
+                {s.branch && <span className="mono shrink-0 truncate text-[10.5px] text-dim">{s.branch}</span>}
+                <span className={`mono ml-auto shrink-0 text-[10.5px] ${isWorking ? 'text-accent' : 'text-dim'}`}>
+                  {s.liveStatus ?? 'open'}
+                </span>
+                <button
+                  type="button"
+                  title={s.liveKind === 'background' && s.liveId ? 'Copy attach command' : 'Copy resume command'}
+                  onClick={() =>
+                    onCopy(
+                      s.liveKind === 'background' && s.liveId ? `claude attach ${s.liveId}` : s.resume,
+                      s.liveKind === 'background' ? 'Attach command copied' : 'Resume command copied',
+                    )
+                  }
+                  className="shrink-0 rounded p-1 text-dim transition-colors hover:text-fg"
+                >
+                  <Icon name="copy" className="!size-[13px]" />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
       )}
 
-      {unfinished.length > 0 && (
-        <Section icon="alert" title="Left unfinished" count={unfinished.length}>
-          <ul>
-            {unfinished.map(s => (
-              <SessionRow key={s.id} session={s} onCopy={onCopy} />
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      <div className="grid grid-cols-3 gap-px border-b border-line bg-line">
-        {(
-          [
-            ['today', spend(card.spend.today)],
-            ['7 days', spend(card.spend.week)],
-            ['30 days', spend(card.spend.month)],
-          ] as const
-        ).map(([label, value]) => (
-          <div key={label} className="bg-bg px-4 py-2.5">
-            <p className="label">{label}</p>
-            <p className="mono text-[15px] font-semibold">{value}</p>
-          </div>
+      <div role="tablist" aria-label="Project detail" className="flex gap-1 border-b border-line px-3 py-2">
+        {TABS.map(t => (
+          <button
+            key={t.id}
+            role="tab"
+            type="button"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={`min-h-8 rounded-base px-2.5 text-[12.5px] transition-colors ${
+              tab === t.id ? 'bg-card font-medium text-fg' : 'text-dim hover:text-fg'
+            }`}
+          >
+            {t.label}
+            {t.count !== undefined && <span className="mono ml-1.5 text-[11px] text-dim">{t.count}</span>}
+          </button>
         ))}
       </div>
 
-      {git && (
-        <Section icon="branch" title="Working tree">
-          <dl className="mono grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12px]">
-            <dt className="text-dim">branch</dt>
-            <dd className="truncate">{git.branch ?? '—'}</dd>
-            <dt className="text-dim">uncommitted</dt>
-            <dd className={git.dirty > 0 ? 'text-warn' : ''}>{git.dirty}</dd>
-            <dt className="text-dim">unpushed</dt>
-            <dd className={git.ahead > 0 ? 'text-info' : ''}>
-              {git.ahead}
-              {git.behind > 0 ? ` · ${git.behind} behind` : ''}
-            </dd>
-            <dt className="text-dim">commits 7d</dt>
-            <dd>{git.commits7d}</dd>
-          </dl>
-          {git.lastCommit && (
-            <p className="mt-2 border-t border-line pt-2 text-[12px] text-fg/75">
-              <span className="mono text-[10.5px] text-dim">
-                {git.lastCommit.hash} · {ago(git.lastCommit.at)}
-              </span>
-              <br />
-              {clip(git.lastCommit.subject, 80)}
-            </p>
+      {tab === 'todos' && (
+        <Section icon="todo" title="Todos" count={`${open.length} open`}>
+          <div className="mb-2">
+            <QuickAdd
+              placeholder="what needs doing here"
+              hint="start with tmr, fri or +3 to pick the day"
+              onSubmit={async value => {
+                const [first = '', ...other] = value.split(/\s+/)
+                const hasDay =
+                  other.length > 0 &&
+                  /^(tmr|tomorrow|today|\+\d+|mon|tue|wed|thu|fri|sat|sun|\d{4}-\d{2}-\d{2})$/i.test(first)
+                await api.addTodo({
+                  text: hasDay ? other.join(' ') : value,
+                  ...(hasDay ? { when: first } : {}),
+                  project: card.name,
+                })
+                onChanged()
+              }}
+            />
+          </div>
+          {detail.todos.length === 0 ? (
+            <Empty>Nothing filed under this project yet.</Empty>
+          ) : (
+            <ul>
+              {[...open, ...done].map(t => (
+                <TodoRow key={t.id} todo={t} today={today} onChanged={onChanged} />
+              ))}
+            </ul>
           )}
         </Section>
       )}
 
-      <Section icon="layers" title="History" count={history.length}>
-        {history.length === 0 ? (
-          <Empty>No finished sessions in the window.</Empty>
-        ) : (
-          <ul>
-            {history.map(s => (
-              <SessionRow key={s.id} session={s} onCopy={onCopy} />
+      {tab === 'sessions' && (
+        <>
+          {live.length > 0 && (
+            <Section icon="zap" title="Open now" count={live.length}>
+              <ul>
+                {live.map(s => (
+                  <SessionRow key={s.id} session={s} onCopy={onCopy} />
+                ))}
+              </ul>
+            </Section>
+          )}
+          {unfinished.length > 0 && (
+            <Section icon="alert" title="Left unfinished" count={unfinished.length}>
+              <ul>
+                {unfinished.map(s => (
+                  <SessionRow key={s.id} session={s} onCopy={onCopy} />
+                ))}
+              </ul>
+            </Section>
+          )}
+          <Section icon="layers" title="History" count={history.length}>
+            {history.length === 0 ? (
+              <Empty>No finished sessions in the window.</Empty>
+            ) : (
+              <ul>
+                {history.map(s => (
+                  <SessionRow key={s.id} session={s} onCopy={onCopy} />
+                ))}
+              </ul>
+            )}
+          </Section>
+        </>
+      )}
+
+      {tab === 'project' && (
+        <>
+          <div className="grid grid-cols-3 gap-px border-b border-line bg-line">
+            {(
+              [
+                ['today', spend(card.spend.today)],
+                ['7 days', spend(card.spend.week)],
+                ['30 days', spend(card.spend.month)],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label} className="bg-bg px-4 py-2.5">
+                <p className="label">{label}</p>
+                <p className="mono text-[15px] font-semibold">{value}</p>
+              </div>
             ))}
-          </ul>
-        )}
-      </Section>
+          </div>
+          {git ? (
+            <Section icon="branch" title="Working tree">
+              <dl className="mono grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12px]">
+                <dt className="text-dim">checked out</dt>
+                <dd className="truncate">{git.branch ?? '—'}</dd>
+                <dt className="text-dim">uncommitted</dt>
+                <dd className={git.dirty > 0 ? 'text-warn' : ''}>{git.dirty}</dd>
+                <dt className="text-dim">unpushed</dt>
+                <dd className={git.ahead > 0 ? 'text-info' : ''}>
+                  {git.ahead}
+                  {git.behind > 0 ? ` · ${git.behind} behind` : ''}
+                </dd>
+                <dt className="text-dim">commits 7d</dt>
+                <dd>{git.commits7d}</dd>
+              </dl>
+              {git.lastCommit && (
+                <p className="mt-2 border-t border-line pt-2 text-[12px] text-fg/75">
+                  <span className="mono text-[10.5px] text-dim">
+                    {git.lastCommit.hash} · {ago(git.lastCommit.at)}
+                  </span>
+                  <br />
+                  {clip(git.lastCommit.subject, 80)}
+                </p>
+              )}
+            </Section>
+          ) : (
+            <Section icon="branch" title="Working tree">
+              <Empty>Not a git repository.</Empty>
+            </Section>
+          )}
+        </>
+      )}
     </aside>
   )
 }
