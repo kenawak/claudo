@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "board": "bun run server/server.ts",
-    "dev": "bun --hot server/server.ts"
+    "dev": "bun --hot server/server.ts",
+    "site": "bun run site/serve.ts"
   },
   "dependencies": {
     "react": "^19.3.1",
