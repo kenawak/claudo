@@ -1,0 +1,74 @@
+# claudo
+
+A todo list you share with Claude, plus the sessions you left unfinished and what they cost you.
+
+Run `/todo` in any Claude Code session to open the pane:
+
+- **Today**: overdue todos (carried over and marked with the day they were from), today's and tomorrow's. `○` marks one done, `→` pushes it a day, `✕` removes it. Type in the field to add one; start with `tmr`, a weekday (`fri`) or `+3` to pick the day.
+- **Unfinished**: sessions from the last 14 days that didn't finish (a session or usage limit, a dropped connection, a prompt that never got a reply, a turn you stopped), with cost, tokens, your last prompt, and buttons to copy the resume command, add a "finish this" todo for tomorrow, or dismiss it.
+- **Spend**: cost and tokens for today, yesterday, the last 7 and 14 days, and today's sessions by cost. Costs come from Claude Code's own `/cost` ledger in each transcript.
+
+From the prompt: `/todo tmr call the bank`, `/todo review PR 12` (today), `/todo list`.
+
+Claude gets three tools: `todo_add`, `todo_list` and `todo_update`. Ask it to "push the rest to tomorrow" or "what's left from yesterday?". It also offers to save a todo when work gets cut short.
+
+Todos are kept in the plugin's store, shared by all your sessions. The scanner (`scan/scan.mjs`, needs Node) reads `~/.claude/projects` and caches its results in `~/.claude/claudo/scan-cache.json`.
+
+
+## The board
+
+A local control room for every project you build with Claude: which ones are
+live, which are waiting on you, which have gone quiet, and what each is costing.
+
+```sh
+bun run board        # http://127.0.0.1:4747
+bun run dev          # same, with the page hot-reloading
+```
+
+It binds to loopback only and has no login, because it shows you what you can
+already read on this machine.
+
+**What it shows.** Projects come from `~/.claude.json` and from the transcripts,
+folded to their repo root, so a session run in a subfolder counts toward the same
+project. Each one gets a status worked out from the signals rather than typed in
+by hand — *live* (a session is working now), *blocked* (a background agent is
+waiting, or a session was cut off), *shipping*, *stalled*, *idle* — plus open
+todos, sessions and spend for the week, and the state of the working tree. Open
+one for its sessions (with the resume and attach commands), its todos, and its
+git detail. Folders you merely `cd`'d through, like `~/Work`, are archived by
+default; pin or archive anything from its page.
+
+**How it stays current.** `claude agents --json` every 5s for what is running,
+`scan/scan.mjs` every 60s for the transcripts, and a watch on the store folder —
+so a todo you add in a terminal shows up here a second later, and one you add
+here is in the `/todo` pane and in Claude's context on the next session.
+
+### Layout
+
+| path | what it is |
+| --- | --- |
+| `shared/` | types, day maths, formatting, session and todo logic, and the store — the one copy, imported by all three sides |
+| `hooks/` | the plugin: the `/todo` pane, the three tools, the session hooks |
+| `server/` | the daemon: sources (live, scan, git), the snapshot builder, the HTTP + SSE routes |
+| `web/` | the page: React and Tailwind, served and transpiled by Bun with no build step |
+| `scan/scan.mjs` | the transcript reader, cached by file size and mtime |
+| `design-system/claudo-board/` | the generated design system the page is built from: `MASTER.md`, `tokens.css`, `tokens.json` |
+
+The rule that keeps this from sprawling: **nothing is defined twice.** The plugin
+does not own logic the daemon needs, and the page does not restate a type the
+server already has. `shared/` is handed a filesystem (`$.fs` in the plugin,
+Bun's in the daemon), so both write the store identically.
+
+### Design
+
+The page follows `design-system/claudo-board/MASTER.md`: dark (OLED slate), one
+green that only ever means *running*, IBM Plex Sans with JetBrains Mono for every
+number and state, dense 8–32px spacing, and an app-shell layout — sidebar,
+filterable table, detail panel. Light mode is deliberately not offered; the
+source rates it not-recommended for this style, and one designed theme beats two
+half-designed ones. Rows are arrow-key navigable, `/` focuses search, `r`
+rescans, `Esc` closes the panel.
+
+State lives in `~/.claude/claudo/`: `todos.json`, `board.json` (what you decided
+about each project), `features.json`, and the scanner's cache. All of it is
+readable JSON. Nothing derived is ever written there.

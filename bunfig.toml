@@ -1,0 +1,4 @@
+# Bun serves web/index.html directly: it transpiles the TSX and runs Tailwind
+# through this plugin, so there is no build step and no dist folder.
+[serve.static]
+plugins = ["bun-plugin-tailwind"]

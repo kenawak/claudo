@@ -1,0 +1,263 @@
+import { useEffect, useRef } from 'react'
+
+import { type ProjectDetail, type SessionCard, api } from './api'
+import { clip, money, shortPath, spend } from '../shared/format'
+import { ago, dayLabel } from '../shared/time'
+import type { Todo } from '../shared/types'
+import { Icon } from './icons'
+import { sessionTone, statusOf } from './status'
+import { Button, Chip, Empty, IconButton, QuickAdd, Section } from './ui'
+
+function SessionRow({ session, onCopy }: { session: SessionCard; onCopy: (text: string, what: string) => void }) {
+  const tone = session.isLive ? 'accent' : sessionTone(session.state)
+  const state = session.isLive ? (session.liveStatus ?? 'open') : session.state
+  return (
+    <li className="border-b border-line py-2.5 last:border-b-0 last:pb-0">
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 flex-1 text-[12.5px] font-medium leading-snug">{clip(session.name, 90)}</p>
+        <Chip tone={tone} live={session.isLive && session.liveStatus !== 'idle'}>
+          {state}
+        </Chip>
+      </div>
+      {session.why && <p className="mt-0.5 text-[12px] text-fg/70">{session.why}</p>}
+      <p className="mono mt-1 text-[10.5px] text-dim">
+        {[
+          session.end ? ago(Date.parse(session.end)) : 'running',
+          money(session.costUSD),
+          `${session.prompts}p`,
+          session.branch,
+        ]
+          .filter(Boolean)
+          .join('  ·  ')}
+      </p>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        <Button variant="ghost" icon="copy" className="!min-h-7 !px-2 !text-[11px]" onClick={() => onCopy(session.resume, 'Resume command copied')}>
+          resume
+        </Button>
+        {session.isLive && session.liveKind === 'background' && session.liveId && (
+          <Button
+            variant="ghost"
+            icon="terminal"
+            className="!min-h-7 !px-2 !text-[11px]"
+            onClick={() => onCopy(`claude attach ${session.liveId}`, 'Attach command copied')}
+          >
+            attach
+          </Button>
+        )}
+      </div>
+    </li>
+  )
+}
+
+function TodoRow({ todo, today, onChanged }: { todo: Todo; today: string; onChanged: () => void }) {
+  const act = async (patch: Record<string, unknown>) => {
+    await api.patchTodo(todo.id, patch)
+    onChanged()
+  }
+  return (
+    <li className="group flex items-start gap-2 border-b border-line py-2 last:border-b-0">
+      <button
+        type="button"
+        onClick={() => void act({ done: !todo.isDone })}
+        aria-label={todo.isDone ? `Reopen ${todo.text}` : `Mark ${todo.text} done`}
+        className={`mt-[3px] grid size-[16px] shrink-0 place-items-center rounded border transition-colors ${
+          todo.isDone ? 'border-accent/50 bg-accent/15 text-accent' : 'border-line-strong text-transparent hover:border-accent hover:text-accent/60'
+        }`}
+      >
+        <Icon name="check" className="!size-[11px] !stroke-[2.6]" />
+      </button>
+      <div className="min-w-0 flex-1">
+        <p className={`text-[12.5px] leading-snug ${todo.isDone ? 'text-dim line-through' : ''}`}>{todo.text}</p>
+        <p className="mono text-[10px] text-dim">
+          <span className={!todo.isDone && todo.due < today ? 'text-danger' : ''}>
+            {todo.isDone ? 'done' : dayLabel(todo.due, today)}
+          </span>
+          {todo.by === 'claude' ? '  ·  by claude' : ''}
+          {todo.postponed ? `  ·  pushed ${todo.postponed}x` : ''}
+        </p>
+      </div>
+      {!todo.isDone && (
+        <span className="flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+          <IconButton icon="chevron" title="Push a day" className="!size-7" onClick={() => void act({ when: '+1' })} />
+          <IconButton icon="trash" title="Remove" className="!size-7" onClick={() => void act({ remove: true })} />
+        </span>
+      )}
+    </li>
+  )
+}
+
+export function DetailPanel({
+  detail,
+  today,
+  onClose,
+  onCopy,
+  onChanged,
+}: {
+  detail: ProjectDetail
+  today: string
+  onClose: () => void
+  onCopy: (text: string, what: string) => void
+  onChanged: () => void
+}) {
+  const { card } = detail
+  const status = statusOf(card.status)
+  const panel = useRef<HTMLElement>(null)
+  const git = card.git
+
+  // Opening the panel moves focus into it; Esc gives it back to the table.
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true })
+  }, [card.slug])
+
+  const live = detail.sessions.filter(s => s.isLive)
+  const unfinished = detail.sessions.filter(s => !s.isLive && s.isUnfinished)
+  const history = detail.sessions.filter(s => !s.isLive && !s.isUnfinished).slice(0, 12)
+  const open = detail.todos.filter(t => !t.isDone)
+  const done = detail.todos.filter(t => t.isDone).slice(0, 4)
+
+  return (
+    <aside
+      ref={panel}
+      tabIndex={-1}
+      aria-label={`${card.name} detail`}
+      className="panel-in flex h-full flex-col overflow-y-auto border-l border-line bg-bg outline-none"
+    >
+      <header className="sticky top-0 z-10 border-b border-line bg-bg/95 px-4 py-3 backdrop-blur">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <h2 className="truncate text-[16px] font-semibold tracking-tight">{card.name}</h2>
+              <Chip tone={status.tone} live={card.status === 'live'} icon={card.status === 'live' ? undefined : status.icon}>
+                {status.label}
+              </Chip>
+            </div>
+            <p className="mono truncate text-[10.5px] text-dim">{shortPath(card.root)}</p>
+          </div>
+          <IconButton icon="x" title="Close (Esc)" onClick={onClose} />
+        </div>
+        <p className="mt-1.5 text-[12.5px] text-fg/75">{card.why}</p>
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          <Button variant="accent" icon="terminal" onClick={() => onCopy(`cd '${card.root}' && claude`, 'Terminal command copied')}>
+            open here
+          </Button>
+          <IconButton
+            icon="pin"
+            title={card.pinned ? 'Unpin' : 'Pin to the top'}
+            active={card.pinned}
+            onClick={() => void api.setPrefs(card.slug, { pinned: !card.pinned }).then(onChanged)}
+          />
+          <IconButton
+            icon="archive"
+            title={card.archived ? 'Bring it back' : 'Archive'}
+            active={card.archived}
+            onClick={() => void api.setPrefs(card.slug, { archived: !card.archived }).then(onChanged)}
+          />
+        </div>
+      </header>
+
+      <div className="grid grid-cols-3 gap-px border-b border-line bg-line">
+        {(
+          [
+            ['today', spend(card.spend.today)],
+            ['7 days', spend(card.spend.week)],
+            ['30 days', spend(card.spend.month)],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label} className="bg-bg px-4 py-2.5">
+            <p className="label">{label}</p>
+            <p className="mono text-[15px] font-semibold">{value}</p>
+          </div>
+        ))}
+      </div>
+
+      {live.length > 0 && (
+        <Section icon="zap" title="Open now" count={live.length}>
+          <ul>
+            {live.map(s => (
+              <SessionRow key={s.id} session={s} onCopy={onCopy} />
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {unfinished.length > 0 && (
+        <Section icon="alert" title="Left unfinished" count={unfinished.length}>
+          <ul>
+            {unfinished.map(s => (
+              <SessionRow key={s.id} session={s} onCopy={onCopy} />
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      <Section icon="todo" title="Todos" count={`${open.length} open`}>
+        <div className="mb-2">
+          <QuickAdd
+            placeholder="what needs doing here"
+            hint="start with tmr, fri or +3 to pick the day"
+            onSubmit={async value => {
+              const [first = '', ...other] = value.split(/\s+/)
+              const hasDay =
+                other.length > 0 &&
+                /^(tmr|tomorrow|today|\+\d+|mon|tue|wed|thu|fri|sat|sun|\d{4}-\d{2}-\d{2})$/i.test(first)
+              await api.addTodo({
+                text: hasDay ? other.join(' ') : value,
+                ...(hasDay ? { when: first } : {}),
+                project: card.name,
+              })
+              onChanged()
+            }}
+          />
+        </div>
+        {detail.todos.length === 0 ? (
+          <Empty>Nothing filed under this project yet.</Empty>
+        ) : (
+          <ul>
+            {[...open, ...done].map(t => (
+              <TodoRow key={t.id} todo={t} today={today} onChanged={onChanged} />
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      {git && (
+        <Section icon="branch" title="Working tree">
+          <dl className="mono grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[12px]">
+            <dt className="text-dim">branch</dt>
+            <dd className="truncate">{git.branch ?? '—'}</dd>
+            <dt className="text-dim">uncommitted</dt>
+            <dd className={git.dirty > 0 ? 'text-warn' : ''}>{git.dirty}</dd>
+            <dt className="text-dim">unpushed</dt>
+            <dd className={git.ahead > 0 ? 'text-info' : ''}>
+              {git.ahead}
+              {git.behind > 0 ? ` · ${git.behind} behind` : ''}
+            </dd>
+            <dt className="text-dim">commits 7d</dt>
+            <dd>{git.commits7d}</dd>
+          </dl>
+          {git.lastCommit && (
+            <p className="mt-2 border-t border-line pt-2 text-[12px] text-fg/75">
+              <span className="mono text-[10.5px] text-dim">
+                {git.lastCommit.hash} · {ago(git.lastCommit.at)}
+              </span>
+              <br />
+              {clip(git.lastCommit.subject, 80)}
+            </p>
+          )}
+        </Section>
+      )}
+
+      <Section icon="layers" title="History" count={history.length}>
+        {history.length === 0 ? (
+          <Empty>No finished sessions in the window.</Empty>
+        ) : (
+          <ul>
+            {history.map(s => (
+              <SessionRow key={s.id} session={s} onCopy={onCopy} />
+            ))}
+          </ul>
+        )}
+      </Section>
+    </aside>
+  )
+}

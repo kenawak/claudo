@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+.env
+.env.*
+*.log
+
+# Vendored skills: restored with `npx skills add` from skills-lock.json
+.agents/
+.claude/skills/

@@ -1,0 +1,6 @@
+{
+  "name": "claudo",
+  "version": "0.1.0",
+  "description": "Todos for you and Claude, plus the sessions left unfinished and what they cost",
+  "types": "./types/index.d.ts"
+}
