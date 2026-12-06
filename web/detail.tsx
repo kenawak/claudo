@@ -6,8 +6,8 @@ import { ago, dayLabel } from '../shared/time'
 import type { Todo } from '../shared/types'
 import { FeatureBoard } from './features'
 import { Icon } from './icons'
-import { sessionTone, statusOf } from './status'
-import { Button, Chip, Empty, IconButton, QuickAdd, Section } from './ui'
+import { progressTone, sessionTone, statusOf } from './status'
+import { Bar, Button, Chip, Empty, IconButton, QuickAdd, Section } from './ui'
 
 function SessionRow({ session, onCopy }: { session: SessionCard; onCopy: (text: string, what: string) => void }) {
   const [isOpen, setOpen] = useState(false)
@@ -24,6 +24,18 @@ function SessionRow({ session, onCopy }: { session: SessionCard; onCopy: (text: 
         </Chip>
       </div>
       {session.why && <p className="mt-0.5 text-[12px] text-fg/70">{session.why}</p>}
+
+      {/* How far it got. The label says what the bar is standing on, because
+          for most sessions that is effort, not distance to done. */}
+      <div className="mt-1.5">
+        <Bar
+          done={session.progress.done}
+          tone={progressTone(session.progress.basis)}
+          moving={session.progress.basis === 'running'}
+          label={session.progress.label}
+          title={session.progress.title}
+        />
+      </div>
 
       {session.recap && (
         <button

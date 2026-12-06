@@ -127,6 +127,25 @@ added again.
 Columns are deliberately not draggable and the states are deliberately not
 configurable: six states that mean something beat a board you have to maintain.
 
+### How far a session got
+
+Every session row carries a bar, and the words beside it say what the bar is
+standing on — because a transcript records what a session *did*, not what it set
+out to do, so there is no one honest number:
+
+| it reads | when | what it means |
+| --- | --- | --- |
+| `ended clean` | it finished on its own terms | the only reading that fills the bar |
+| `ended clean · 3 left open` | same, with follow-ups filed | those are the next session's work, not a hole in this one |
+| `2 of 3 closed` | unfinished, but it put things on the board | distance to done, measured in outcomes |
+| `working now` | open right now, nothing filed yet | the bar moves instead of claiming a figure |
+| `~40% of a typical session here` | cut off with nothing on the board | its edits and commands against the median *finished* session in this project — how much it did, not how close it came |
+| `cut off` | that too is unavailable | hatched, because nothing can be read |
+
+Nothing but a clean end ever fills the bar, whatever the numbers say. The
+hover text spells out the basis in full, including the caveat on the effort
+reading: a session can do a great deal and achieve nothing.
+
 ### Layout
 
 | path | what it is |

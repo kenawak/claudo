@@ -169,6 +169,46 @@ export function QuickAdd({
   )
 }
 
+/**
+ * A progress bar that will not pretend. An absent `done` means there is
+ * nothing to measure, and it says so — moving while a session runs, hatched
+ * when nothing can be read — rather than sitting at some invented fraction.
+ */
+export function Bar({
+  done,
+  tone = 'dim',
+  moving,
+  label,
+  title,
+}: {
+  done?: number
+  tone?: Tone
+  moving?: boolean
+  label: string
+  title?: string
+}) {
+  const paint = toneOf(tone)
+  return (
+    <div className="flex items-center gap-2" title={title}>
+      <div
+        className="h-[3px] min-w-[44px] flex-1 overflow-hidden rounded-full bg-muted"
+        role="img"
+        aria-label={title ?? label}
+      >
+        {done === undefined ? (
+          <div className={`h-full w-full ${paint.text} ${moving ? 'bar-run' : 'bar-hatch'}`} />
+        ) : (
+          <div
+            className={`h-full rounded-full transition-[width] duration-500 ${paint.dot}`}
+            style={{ width: `${Math.max(done * 100, 2)}%` }}
+          />
+        )}
+      </div>
+      <span className="mono shrink-0 text-[10px] text-dim">{label}</span>
+    </div>
+  )
+}
+
 export function Toast({ message }: { message?: string }) {
   if (!message) return null
   return (

@@ -1,3 +1,4 @@
+import type { ProgressBasis } from '../shared/progress'
 import type { ProjectStatus, SessionState } from '../shared/types'
 import type { IconName } from './icons'
 
@@ -40,3 +41,15 @@ const SESSION_TONE: Record<SessionState, Tone> = {
 export const sessionTone = (state: SessionState): Tone => SESSION_TONE[state] ?? 'dim'
 
 export const toneOf = (tone: Tone) => TONE[tone] ?? TONE.dim
+
+// Green stays reserved for something that is running, so a closed-out session
+// reads as shipped (blue) and one cut off partway reads as stalled (amber).
+const PROGRESS_TONE: Record<ProgressBasis, Tone> = {
+  closed: 'info',
+  running: 'accent',
+  ended: 'dim',
+  effort: 'warn',
+  unknown: 'dim',
+}
+
+export const progressTone = (basis: ProgressBasis): Tone => PROGRESS_TONE[basis] ?? 'dim'

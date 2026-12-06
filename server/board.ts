@@ -5,6 +5,7 @@
 import { isUnfinished, resumeCommand, sessionName, spendSince, whyLabel } from '../shared/sessions'
 import { addDays, dayOf } from '../shared/time'
 import { countStates } from '../shared/features'
+import { type Progress, sessionOutcomes, sessionProgress, sessionWork, typicalWork } from '../shared/progress'
 import type { Feature, FeatureState, ProjectPrefs, Todo } from '../shared/types'
 import { type GitInfo, type LiveSession, type SessionSummary, displayName, projectRoot } from './sources'
 import type { ProjectStatus } from '../shared/types'
@@ -79,6 +80,8 @@ export type SessionCard = {
   commands: number
   isUnfinished: boolean
   isLive: boolean
+  /** How far it got, and what that reading is standing on. */
+  progress: Progress
   liveStatus?: string
   liveKind?: LiveSession['kind']
   liveId?: string
@@ -340,6 +343,8 @@ export function buildDetail(input: {
 }): ProjectDetail {
   const { card, sessions, live, todos, features, tz } = input
   const liveBySession = new Map(live.map(l => [l.sessionId, l]))
+  // What finishing takes in this project, for the sessions that did not.
+  const typical = typicalWork(sessions)
   const cards: SessionCard[] = sessions
     .slice()
     .sort((a, b) => (b.end ?? '').localeCompare(a.end ?? ''))
@@ -364,6 +369,14 @@ export function buildDetail(input: {
         commands: s.commands ?? 0,
         isUnfinished: l === undefined && isUnfinished(s, []),
         isLive: l !== undefined,
+        progress: sessionProgress({
+          state: s.state,
+          work: sessionWork(s),
+          isLive: l !== undefined,
+          ...(l?.status ? { liveStatus: l.status } : {}),
+          ...sessionOutcomes(s.id, todos, features),
+          ...(typical === undefined ? {} : { typical }),
+        }),
         liveStatus: l?.status,
         liveKind: l?.kind,
         liveId: l?.id,
@@ -387,6 +400,13 @@ export function buildDetail(input: {
       commands: 0,
       isUnfinished: false,
       isLive: true,
+      progress: sessionProgress({
+        state: 'live',
+        work: 0,
+        isLive: true,
+        liveStatus: l.status,
+        ...sessionOutcomes(l.sessionId, todos, features),
+      }),
       liveStatus: l.status,
       liveKind: l.kind,
       ...(l.id ? { liveId: l.id } : {}),

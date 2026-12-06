@@ -189,6 +189,34 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  /* A bar that must not be mistaken for a measurement. It moves only when
+     something is actually running, and hatches when there is nothing to
+     measure — never a made-up fraction. */
+  .bar-run {
+    position: relative;
+    overflow: hidden;
+  }
+  .bar-run::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 45%;
+    border-radius: inherit;
+    background: currentColor;
+    animation: barRun 1.8s ease-in-out infinite;
+  }
+  @keyframes barRun {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(222%);
+    }
+  }
+  .bar-hatch {
+    background-image: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 6px);
+    opacity: 0.55;
+  }
   .panel-in {
     animation: panelIn 0.26s cubic-bezier(0.22, 1, 0.36, 1);
   }
