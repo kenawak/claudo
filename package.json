@@ -7,7 +7,9 @@
   "scripts": {
     "board": "bun run server/server.ts",
     "dev": "bun --hot server/server.ts",
-    "site": "bun run site/serve.ts"
+    "site": "bun run site/serve.ts",
+    "app": "bash scripts/release-app.sh",
+    "app:install": "bash scripts/release-app.sh --install"
   },
   "dependencies": {
     "react": "^19.3.1",

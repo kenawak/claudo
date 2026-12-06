@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+#
+# Build the claudo desktop app, signed as well as this Mac can manage.
+#
+#   nothing in the keychain   ad-hoc signature. Runs here, nowhere else.
+#   a Developer ID            real signature. Runs anywhere, after one warning.
+#   Developer ID + notary     signed and notarised. Runs anywhere, silently.
+#
+# No secret lives in this file, or in any file. The certificate sits in your
+# login keychain; the notary password sits in a keychain profile that only
+# notarytool can read. README.md -> "Signing the app" has the two commands
+# that put them there.
+#
+#   scripts/release-app.sh              build
+#   scripts/release-app.sh --install    build, then replace /Applications/claudo.app
+#
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+NOTARY_PROFILE=${CLAUDO_NOTARY_PROFILE:-claudo-notary}
+INSTALL=no
+[ "${1:-}" = "--install" ] && INSTALL=yes
+
+say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+
+# ---------------------------------------------------------------- the identity
+
+identity=$(
+  security find-identity -v -p codesigning 2>/dev/null |
+    sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1
+)
+
+if [ -n "$identity" ]; then
+  say "signing as $identity"
+  config="{\"bundle\":{\"macOS\":{\"signingIdentity\":\"$identity\"}}}"
+else
+  say "signing ad-hoc"
+  echo "No Developer ID in the keychain, so this build only runs on this Mac."
+  echo "README.md -> \"Signing the app\" has the three steps to change that."
+  config='{"bundle":{"macOS":{"signingIdentity":"-"}}}'
+fi
+
+# ----------------------------------------------------------------- the bundles
+
+say "building"
+npx --yes @tauri-apps/cli@2 build --config "$config"
+
+app=app/src-tauri/target/release/bundle/macos/claudo.app
+dmg=$(ls -t app/src-tauri/target/release/bundle/dmg/*.dmg 2>/dev/null | head -1 || true)
+
+say "checking the signature"
+codesign --verify --deep --strict --verbose=2 "$app"
+codesign -dv "$app" 2>&1 | grep -E 'Signature|TeamIdentifier|flags'
+
+# --------------------------------------------------------------- notarisation
+
+notarise() { # <file to submit> <thing to staple>
+  echo "submitting $(basename "$1") — Apple usually takes a few minutes"
+  xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait
+  xcrun stapler staple "$2"
+}
+
+if [ -z "$identity" ]; then
+  say "not notarising — an ad-hoc build cannot be notarised"
+elif ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
+  say "not notarising — no keychain profile called $NOTARY_PROFILE"
+  echo "The app is properly signed; macOS will still warn on a machine that has"
+  echo "never seen it. README.md -> \"Signing the app\", step 2 fixes that."
+else
+  say "notarising"
+  zip=$(mktemp -d)/claudo.zip
+  ditto -c -k --keepParent "$app" "$zip"
+  notarise "$zip" "$app"
+  [ -n "$dmg" ] && notarise "$dmg" "$dmg"
+  rm -rf "$(dirname "$zip")"
+  say "gatekeeper's verdict"
+  spctl -a -vvv "$app"
+fi
+
+# -------------------------------------------------------------- /Applications
+
+if [ "$INSTALL" = yes ]; then
+  say "installing"
+  installed=/Applications/claudo.app
+  if [ -d "$installed" ]; then
+    # Only ever touch a bundle that is ours, and only after it has quit:
+    # the boot registration points at this path and must not be left dangling.
+    [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' \
+        "$installed/Contents/Info.plist" 2>/dev/null)" = dev.kenawak.claudo ] ||
+      { echo "$installed is not claudo — refusing to replace it"; exit 1; }
+    osascript -e 'tell application "claudo" to quit' 2>/dev/null || true
+    sleep 1
+    rm -rf "$installed"
+  fi
+  ditto "$app" "$installed"
+  echo "$installed"
+  open "$installed"
+fi
+
+say "done"
+echo "$app"
+[ -n "$dmg" ] && echo "$dmg"

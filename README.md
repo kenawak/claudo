@@ -18,7 +18,8 @@ Todos are kept in the plugin's store, shared by all your sessions. The scanner (
 ## The desktop app
 
 ```sh
-cd app && npx @tauri-apps/cli build      # → app/src-tauri/target/release/bundle/
+bun run app              # build  → app/src-tauri/target/release/bundle/
+bun run app:install      # build, then replace /Applications/claudo.app
 ```
 
 A 3.4MB Tauri shell around the same board. It is not a second UI: the window
@@ -31,7 +32,48 @@ and `CLAUDO_ROOT` overrides it if the repo moves.
 
 Install it to `/Applications` before relying on boot-start: the autostart plugin
 registers whatever path it is launched from, and a path inside `target/` breaks
-the next time that folder is cleaned.
+the next time that folder is cleaned. `app:install` is that copy — it quits the
+running app, replaces the bundle, and relaunches, so the registered path never
+moves.
+
+### Signing it
+
+Builds are **ad-hoc signed**: a real signature with no certificate behind it.
+Hardened runtime is on and the bundle is sealed, so the app has a stable code
+identity and macOS stops re-asking for its permissions on every rebuild — but
+the signature vouches for nobody, so the app only opens on the Mac that built
+it. Copied anywhere else, Gatekeeper refuses it outright.
+
+To get a build that opens on any Mac, `release-app.sh` picks up two things if
+they exist. Neither is a file, neither is in this repo, and neither is ever
+passed to the script — it reads them from the keychain, so there is no secret to
+leak here:
+
+**1. A Developer ID certificate** → opens anywhere, after one warning the first
+time. Needs the paid Apple Developer Program; a free account can only issue an
+*Apple Development* certificate, which Gatekeeper will not accept off-machine.
+In Xcode: *Settings → Accounts →* your Apple ID *→ Manage Certificates → + →
+Developer ID Application*. That puts the key straight into your login keychain,
+where `security find-identity -v -p codesigning` and the script will find it.
+
+**2. A notary profile** → opens anywhere silently. Apple has to see the build
+before it will vouch for it, and the password for that is an app-specific one
+from *appleid.apple.com → Sign-In and Security → App-Specific Passwords*, not
+your Apple ID password. Store it once, under the name the script looks for:
+
+```sh
+xcrun notarytool store-credentials claudo-notary \
+  --apple-id "<your Apple ID>" --team-id "<your team ID>" --password "<app-specific>"
+```
+
+The team ID is the code in brackets at the end of the certificate name. From
+then on the password lives in the keychain and only `notarytool` can read it;
+`CLAUDO_NOTARY_PROFILE` renames the profile if you want a different one.
+
+With both in place `bun run app` signs, zips, submits, waits for Apple, staples
+the ticket onto the app and the dmg, and prints Gatekeeper's verdict. With only
+the certificate it signs and says why it did not notarise. With neither it falls
+back to ad-hoc and tells you.
 
 ## The board
 
