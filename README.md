@@ -15,6 +15,24 @@ Claude gets three tools: `todo_add`, `todo_list` and `todo_update`. Ask it to "p
 Todos are kept in the plugin's store, shared by all your sessions. The scanner (`scan/scan.mjs`, needs Node) reads `~/.claude/projects` and caches its results in `~/.claude/claudo/scan-cache.json`.
 
 
+## The desktop app
+
+```sh
+cd app && npx @tauri-apps/cli build      # → app/src-tauri/target/release/bundle/
+```
+
+A 3.4MB Tauri shell around the same board. It is not a second UI: the window
+loads `127.0.0.1:4747`, so every feature lands there the moment the daemon has
+it. What the app adds is that the daemon is always up — it starts one on launch
+unless something already answers on that port, the tray can restart it, and
+quitting stops the one it started. A GUI app inherits almost no `PATH`, so it
+looks for `bun` in the usual places; the checkout path is baked in at build time
+and `CLAUDO_ROOT` overrides it if the repo moves.
+
+Install it to `/Applications` before relying on boot-start: the autostart plugin
+registers whatever path it is launched from, and a path inside `target/` breaks
+the next time that folder is cleaned.
+
 ## The board
 
 A local control room for every project you build with Claude: which ones are
@@ -53,6 +71,7 @@ here is in the `/todo` pane and in Claude's context on the next session.
 | `web/` | the page: React and Tailwind, served and transpiled by Bun with no build step |
 | `scan/scan.mjs` | the transcript reader, cached by file size and mtime |
 | `design-system/claudo-board/` | the generated design system the page is built from: `MASTER.md`, `tokens.css`, `tokens.json` |
+| `app/` | the desktop app: a Tauri shell that keeps the daemon up, shows the board, and comes back after a reboot |
 | `site/` | the product page: two static files, no build, open `site/index.html` or serve the folder |
 
 The rule that keeps this from sprawling: **nothing is defined twice.** The plugin

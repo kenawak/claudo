@@ -7,3 +7,14 @@ node_modules/
 # Vendored skills: restored with `npx skills add` from skills-lock.json
 .agents/
 .claude/skills/
+
+# Rust build output for the desktop app
+app/src-tauri/target/
+# scratch Chrome profile from icon rendering
+.icon-profile/
+# icon variants for platforms this app does not target; `tauri icon source.png` regenerates them
+app/src-tauri/icons/android/
+app/src-tauri/icons/ios/
+app/src-tauri/icons/Square*.png
+app/src-tauri/icons/StoreLogo.png
+app/src-tauri/icons/icon.ico
