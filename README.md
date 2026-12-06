@@ -10,7 +10,10 @@ Run `/todo` in any Claude Code session to open the pane:
 
 From the prompt: `/todo tmr call the bank`, `/todo review PR 12` (today), `/todo list`.
 
-Claude gets three tools: `todo_add`, `todo_list` and `todo_update`. Ask it to "push the rest to tomorrow" or "what's left from yesterday?". It also offers to save a todo when work gets cut short.
+Claude gets six tools. Three for the list — `todo_add`, `todo_list`, `todo_update`: ask it to "push the rest to
+tomorrow" or "what's left from yesterday?", and it offers to save a todo when work gets cut short. Three for the
+feature board — `feature_add`, `feature_list`, `feature_update` — which it is told to keep current as it works,
+so a feature moves to *building* when it starts and *done* when it has verified it, without being asked.
 
 Todos are kept in the plugin's store, shared by all your sessions. The scanner (`scan/scan.mjs`, needs Node) reads `~/.claude/projects` and caches its results in `~/.claude/claudo/scan-cache.json`.
 
@@ -103,12 +106,33 @@ default; pin or archive anything from its page.
 so a todo you add in a terminal shows up here a second later, and one you add
 here is in the `/todo` pane and in Claude's context on the next session.
 
+### The feature board
+
+Todos are tasks for a day. Features are the other question — what you meant to
+build, and whether it is built — so each project has a board of them: **idea**
+(wanted, not committed to), **next**, **building**, **done**, **broken** (was
+working, is not now) and **parked**. It is the Features tab on a project, with
+the pipeline doubling as a filter; a feature opens to show the sessions that
+built it, the todos filed under it, and a field to file another.
+
+What makes it worth keeping is that you are not the only one writing to it.
+Each session is handed the project's in-flight features in its system prompt,
+with the instruction to move them as it goes — so *building* means a session
+said it was building that, and every update records which session it was. That
+is the "how was this built" answer the board exists to give. Claude also files
+what you ask for as an idea rather than letting it live only in a transcript,
+and a feature described twice is matched to the one already there instead of
+added again.
+
+Columns are deliberately not draggable and the states are deliberately not
+configurable: six states that mean something beat a board you have to maintain.
+
 ### Layout
 
 | path | what it is |
 | --- | --- |
-| `shared/` | types, day maths, formatting, session and todo logic, and the store — the one copy, imported by all three sides |
-| `hooks/` | the plugin: the `/todo` pane, the three tools, the session hooks |
+| `shared/` | types, day maths, formatting, session, todo and feature logic, which folder a session counts toward, and the store — the one copy, imported by all three sides |
+| `hooks/` | the plugin: the `/todo` pane, the six tools, the session hooks |
 | `server/` | the daemon: sources (live, scan, git), the snapshot builder, the HTTP + SSE routes |
 | `web/` | the page: React and Tailwind, served and transpiled by Bun with no build step |
 | `scan/scan.mjs` | the transcript reader, cached by file size and mtime |

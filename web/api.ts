@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { ProjectDetail, Snapshot } from '../server/board'
+import type { Feature, FeatureState } from '../shared/types'
 
 // Types only: nothing from the server ships to the browser, but the page and
 // the daemon can never disagree about the shape of what they pass.
@@ -22,8 +23,12 @@ export const api = {
   refresh: () => send<Snapshot>('POST', '/api/refresh'),
   detail: (slug: string) => send<ProjectDetail>('GET', `/api/project/${slug}`),
   setPrefs: (slug: string, patch: Record<string, unknown>) => send('PATCH', `/api/project/${slug}`, patch),
-  addTodo: (input: { text: string; when?: string; project?: string }) => send('POST', '/api/todos', input),
+  addTodo: (input: { text: string; when?: string; project?: string; feature?: string }) =>
+    send('POST', '/api/todos', input),
   patchTodo: (id: string, patch: Record<string, unknown>) => send('PATCH', `/api/todos/${id}`, patch),
+  addFeature: (input: { root: string; title: string; state?: FeatureState; why?: string }) =>
+    send<Feature>('POST', '/api/features', input),
+  patchFeature: (id: string, patch: Record<string, unknown>) => send('PATCH', `/api/features/${id}`, patch),
 }
 
 /**

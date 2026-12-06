@@ -12,6 +12,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 import index from '../web/index.html'
+import { isFeatureState } from '../shared/features'
 import { makeStore } from '../shared/store'
 import { parseWhen } from '../shared/time'
 import type { Feature, FeatureState, ProjectPrefs } from '../shared/types'
@@ -32,7 +33,6 @@ const PORT = Number(process.env.CLAUDO_PORT ?? 4747)
 const LIVE_MS = 5_000
 const SCAN_MS = 60_000
 const SCANNER = join(dirname(import.meta.dir), 'scan/scan.mjs')
-const FEATURE_STATES: FeatureState[] = ['idea', 'next', 'building', 'done', 'broken', 'parked']
 
 const store = makeStore(
   {
@@ -356,7 +356,7 @@ const server = Bun.serve({
             {
               root: input.root,
               title,
-              ...(input.state && FEATURE_STATES.includes(input.state) ? { state: input.state } : {}),
+              ...(isFeatureState(input.state) ? { state: input.state } : {}),
               ...(input.why ? { why: input.why.trim() } : {}),
             },
             Date.now(),
@@ -375,7 +375,7 @@ const server = Bun.serve({
         }
         const patch: Partial<Feature> = {}
         if (typeof input.title === 'string' && input.title.trim()) patch.title = input.title.trim()
-        if (input.state && FEATURE_STATES.includes(input.state)) patch.state = input.state
+        if (isFeatureState(input.state)) patch.state = input.state
         if (typeof input.why === 'string') patch.why = input.why.trim() || undefined
         if (typeof input.notes === 'string') patch.notes = input.notes.trim() || undefined
         if (typeof input.order === 'number') patch.order = input.order

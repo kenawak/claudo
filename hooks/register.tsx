@@ -1,11 +1,21 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
+import {
+  FEATURE_MEANS,
+  FEATURE_STATES,
+  featureLine,
+  groupFeatures,
+  isFeatureState,
+  similarFeature,
+} from '../shared/features'
 import { clip, fmtCost, fmtTokens, totalTokens } from '../shared/format'
+import { ROOT_MARKER, rootCandidates } from '../shared/project'
+import { makeStore } from '../shared/store'
 import { isUnfinished, resumeCommand, sessionName, spendSince, whyLabel } from '../shared/sessions'
 import { addDays, dayLabel, dayOf, parseWhen, timeOf } from '../shared/time'
 import { findSimilar, groupTodos, newId, parseLine } from '../shared/todos'
-import type { Scan, SessionSummary, Tab, Todo } from '../shared/types'
+import type { Feature, Scan, SessionSummary, Tab, Todo } from '../shared/types'
 
 const PANE = 'claudo'
 const TITLE = 'Todos'
@@ -23,6 +33,9 @@ const tabAtom = atom({ plugin: 'claudo', key: 'tab' } as const, 'today')
 const TOOL_ADD = 'mcp__claudo__todo_add'
 const TOOL_LIST = 'mcp__claudo__todo_list'
 const TOOL_UPDATE = 'mcp__claudo__todo_update'
+const TOOL_FEATURE_ADD = 'mcp__claudo__feature_add'
+const TOOL_FEATURE_LIST = 'mcp__claudo__feature_list'
+const TOOL_FEATURE_UPDATE = 'mcp__claudo__feature_update'
 
 type $ = EngineInterface
 
@@ -34,6 +47,8 @@ let currentId: string | undefined
 // The project's open todos as the session started, for the system prompt. Kept
 // fixed for the session: a changing system prompt would void the prompt cache.
 let briefing: string | undefined
+// What the user wants built here, same deal: fixed for the session.
+let featureBriefing: string | undefined
 // The todo the pane's focus ring last rested on, for the c key.
 let focusedTodo: string | undefined
 
@@ -44,9 +59,46 @@ const today = async ($: $) => dayOf(await $.clock.now(), tz)
 // Read it fresh before each change so one session never writes over another's.
 type Data = { version: 1; todos: Todo[]; dismissed: string[] }
 
-async function dataFile($: $) {
+async function claudoDir($: $) {
   const config = (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${await $.env.get('HOME')}/.claude`
-  return `${config}/claudo/todos.json`
+  return `${config}/claudo`
+}
+
+async function dataFile($: $) {
+  return `${await claudoDir($)}/todos.json`
+}
+
+// Features are written from here and from the board, so this side uses the
+// same store module rather than a second copy of the rules — it just hands it
+// the filesystem it has.
+async function featureStore($: $) {
+  return makeStore(
+    { exists: path => $.fs.exists(path), read: path => $.fs.read(path), write: (path, text) => $.fs.write(path, text) },
+    await claudoDir($),
+  )
+}
+
+/** The repo this session is in — the same fold the board groups projects by. */
+async function sessionRoot($: $) {
+  const cwd = await $.session.cwd()
+  for (const dir of rootCandidates(cwd, (await $.env.get('HOME')) ?? '')) {
+    if (await $.fs.exists(`${dir}/${ROOT_MARKER}`)) return dir
+  }
+  return cwd
+}
+
+async function myFeatures($: $) {
+  const root = await sessionRoot($)
+  const { features } = await (await featureStore($)).features.read()
+  return { root, all: features, mine: features.filter(f => f.root === root) }
+}
+
+/** The board as text, grouped, with the ids a tool call needs. */
+function featureText(features: readonly Feature[]) {
+  return groupFeatures(features)
+    .filter(g => g.features.length > 0)
+    .map(g => [`${g.state} — ${FEATURE_MEANS[g.state]}`, ...g.features.map(featureLine)].join('\n'))
+    .join('\n\n')
 }
 
 async function readData($: $): Promise<Data> {
@@ -256,9 +308,34 @@ function brief(todos: readonly Todo[], project: string | undefined, day: string)
   ].join('\n')
 }
 
+/**
+ * What the user wants built here, for the system prompt. Only what is in
+ * flight: a done pile reads as noise, and an idea nobody committed to is not
+ * an instruction to start building it.
+ */
+function featureBrief(features: readonly Feature[], root: string) {
+  const inFlight = features.filter(f => f.state === 'building' || f.state === 'next' || f.state === 'broken')
+  if (inFlight.length === 0) return undefined
+  return [
+    '# The feature board (claudo)',
+    `What the user wants built in ${root}, and where each one stands:`,
+    featureText(inFlight),
+    'Keep this honest as you work, without being asked: call mcp__claudo__feature_update with state "building" ' +
+      'when you start one of these, "done" once it is built and you have verified it, and "broken" if you find ' +
+      'something that used to work no longer does. Every update records this session on the feature, which is how ' +
+      'the board shows where a feature was built — so update the one you are on rather than describing it only in ' +
+      'chat. When the user asks for something that is not on this list, call mcp__claudo__feature_add so it is not ' +
+      'lost; feature_list has the whole board, ideas and finished work included.',
+  ].join('\n')
+}
+
 // A tool of ours that throws still answers the model, with what went wrong.
 const failed = (_: unknown, e: { tool: string }) => ({
   result: `${e.tool.replace('mcp__claudo__', '')} failed; the todo list was not changed.`,
+})
+
+const featureFailed = (_: unknown, e: { tool: string }) => ({
+  result: `${e.tool.replace('mcp__claudo__', '')} failed; the feature board was not changed.`,
 })
 
 export const register: Register = on => {
@@ -269,6 +346,8 @@ export const register: Register = on => {
     currentId = await $.session.id()
     const todos = await syncTodos($)
     briefing = brief(todos, (await $.session.cwd()).split('/').pop(), await today($))
+    const { root, mine } = await myFeatures($)
+    featureBriefing = featureBrief(mine, root)
 
     await $.command.register({
       name: 'todo',
@@ -333,6 +412,60 @@ export const register: Register = on => {
       },
     })
 
+    await $.tool.register({
+      name: 'feature_add',
+      isDeferred: false,
+      description:
+        'Record something the user wants built in this project, on their feature board. Use it as soon as they ' +
+        'describe a feature, a rewrite or a fix they want — including one they mention in passing and you are not ' +
+        'about to start — so it is on the board instead of only in this conversation. A todo is a task for a day; ' +
+        'a feature is a thing that either works or does not. Something already on the board is returned instead ' +
+        'of added twice, so calling this is safe when you are unsure.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'The feature, named the way the user would name it' },
+          why: { type: 'string', description: 'What it is for, or what goes wrong without it — one line' },
+          state: {
+            type: 'string',
+            enum: [...FEATURE_STATES],
+            description: `idea (default) ${FEATURE_STATES.map(s => `· ${s}: ${FEATURE_MEANS[s]}`).join(' ')}`,
+          },
+        },
+        required: ['title'],
+      },
+    })
+    await $.tool.register({
+      name: 'feature_list',
+      isDeferred: false,
+      description:
+        "The project's feature board: what the user wants built, what is being built, what is done, and what is " +
+        'broken, with the id of each. Call it before starting work to see whether what you are about to build is ' +
+        'already there, and to pick the id for feature_update.',
+      inputSchema: { type: 'object', properties: {} },
+    })
+    await $.tool.register({
+      name: 'feature_update',
+      isDeferred: false,
+      description:
+        "Move a feature along its board, by id (from feature_list). Call it as you work rather than afterwards: " +
+        '"building" when you start, "done" once it is built and you have verified it, "broken" when you find that ' +
+        'something which used to work no longer does, "parked" when the user sets it aside. Every call records ' +
+        'this session on the feature, which is how the board shows where each feature was built.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          state: { type: 'string', enum: [...FEATURE_STATES] },
+          title: { type: 'string' },
+          why: { type: 'string', description: 'What it is for — one line' },
+          notes: { type: 'string', description: 'How it was built, or what is left: the detail the board shows' },
+          remove: { type: 'boolean', description: 'Only when the user says it is not wanted at all' },
+        },
+        required: ['id'],
+      },
+    })
+
     // Background work: a failure here only waits for the next tick.
     const ignore = () => undefined
     $.clock.every(SYNC_MS, () => void syncTodos($).catch(ignore))
@@ -364,8 +497,11 @@ export const register: Register = on => {
 
   on('prompt.compose', async ($, e, next) => {
     const composed = await next(e)
-    if (!briefing) return composed
-    return { sections: [...composed.sections, { id: 'claudo:todos', text: briefing, scope: 'session' as const }] }
+    const mine = [
+      briefing ? { id: 'claudo:todos', text: briefing, scope: 'session' as const } : undefined,
+      featureBriefing ? { id: 'claudo:features', text: featureBriefing, scope: 'session' as const } : undefined,
+    ].filter(section => section !== undefined)
+    return mine.length === 0 ? composed : { sections: [...composed.sections, ...mine] }
   })
 
   on('command.run', { command: 'todo' }, ($, e) => runCommand($, e.args))
@@ -454,6 +590,97 @@ export const register: Register = on => {
     )
     return { result: `Updated "${input.text ?? todo.text}".` }
   }).catch(failed)
+
+  on('tool.call', { tool: TOOL_FEATURE_ADD }, async ($, e) => {
+    const input = e as unknown as { title?: string; why?: string; state?: string }
+    const title = input.title?.trim()
+    if (!title) return { result: 'title is required.' }
+    if (input.state !== undefined && !isFeatureState(input.state)) {
+      return { result: `state must be one of ${FEATURE_STATES.join(', ')}.` }
+    }
+    const { root, all } = await myFeatures($)
+
+    // The same feature described twice is one feature. Saying so is more
+    // useful than a second row — especially when the twin is already done.
+    const same = similarFeature(all, root, title)
+    if (same) {
+      return {
+        result:
+          `Already on the board as "${same.title}" (id ${same.id}, ${same.state} — ${FEATURE_MEANS[same.state]}). ` +
+          'Use feature_update on that id rather than adding it twice.',
+      }
+    }
+
+    const store = await featureStore($)
+    const feature = await store.addFeature(
+      {
+        root,
+        title,
+        ...(isFeatureState(input.state) ? { state: input.state } : {}),
+        ...(input.why?.trim() ? { why: input.why.trim() } : {}),
+      },
+      await $.clock.now(),
+    )
+    if (!feature) return { result: 'Could not write to the feature board.' }
+    return { result: `Added "${feature.title}" to ${root} as ${feature.state} (id ${feature.id}).` }
+  }).catch(featureFailed)
+
+  on('tool.call', { tool: TOOL_FEATURE_LIST }, async $ => {
+    const { root, mine } = await myFeatures($)
+    if (mine.length === 0) {
+      return { result: `No features on the board for ${root} yet; feature_add puts one there.` }
+    }
+    return { result: `The feature board for ${root}:\n\n${featureText(mine)}` }
+  }).catch(featureFailed)
+
+  on('tool.call', { tool: TOOL_FEATURE_UPDATE }, async ($, e) => {
+    const input = e as unknown as {
+      id?: string
+      state?: string
+      title?: string
+      why?: string
+      notes?: string
+      remove?: boolean
+    }
+    if (input.state !== undefined && !isFeatureState(input.state)) {
+      return { result: `state must be one of ${FEATURE_STATES.join(', ')}.` }
+    }
+    const store = await featureStore($)
+    const { features } = await store.features.read()
+    const feature = features.find(f => f.id === input.id)
+    if (!feature) return { result: `No feature has id ${input.id}; call feature_list for the ids.` }
+
+    if (input.remove === true) {
+      await store.removeFeature(feature.id)
+      return { result: `Removed "${feature.title}" from the board.` }
+    }
+
+    const now = await $.clock.now()
+    const to = isFeatureState(input.state) ? input.state : undefined
+    await store.patchFeature(
+      feature.id,
+      {
+        ...(to ? { state: to } : {}),
+        ...(input.title?.trim() ? { title: input.title.trim() } : {}),
+        ...(input.why !== undefined ? { why: input.why.trim() || undefined } : {}),
+        ...(input.notes !== undefined ? { notes: input.notes.trim() || undefined } : {}),
+      },
+      now,
+    )
+
+    // Which sessions built it is the question the board exists to answer, so
+    // every touch is recorded — the store keeps it to one entry per session.
+    const sessionId = await $.session.id()
+    if (sessionId) await store.stampFeatureSession(feature.id, sessionId, now)
+
+    const title = input.title?.trim() ?? feature.title
+    return {
+      result:
+        to && to !== feature.state
+          ? `"${title}" is now ${to} — ${FEATURE_MEANS[to]}. This session is on it.`
+          : `Updated "${title}" (still ${feature.state}). This session is on it.`,
+    }
+  }).catch(featureFailed)
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const table = $.ui.resolve(e)

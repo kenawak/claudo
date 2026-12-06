@@ -4,6 +4,7 @@ import { type ProjectDetail, type SessionCard, api } from './api'
 import { clip, money, oneLine, plain, shortPath, spend } from '../shared/format'
 import { ago, dayLabel } from '../shared/time'
 import type { Todo } from '../shared/types'
+import { FeatureBoard } from './features'
 import { Icon } from './icons'
 import { sessionTone, statusOf } from './status'
 import { Button, Chip, Empty, IconButton, QuickAdd, Section } from './ui'
@@ -140,7 +141,7 @@ export function DetailPanel({
   const { card } = detail
   const status = statusOf(card.status)
   const panel = useRef<HTMLElement>(null)
-  const [tab, setTab] = useState<'todos' | 'sessions' | 'project'>('todos')
+  const [tab, setTab] = useState<'todos' | 'features' | 'sessions' | 'project'>('todos')
   const git = card.git
 
   // Opening the panel moves focus into it; Esc gives it back to the table.
@@ -154,8 +155,13 @@ export function DetailPanel({
   const open = detail.todos.filter(t => !t.isDone)
   const done = detail.todos.filter(t => t.isDone).slice(0, 2)
 
+  // Features counts what is in flight, not the total: a done pile of forty
+  // would otherwise read as forty things needing attention.
+  const inFlight = detail.features.filter(f => f.state === 'next' || f.state === 'building' || f.state === 'broken')
+
   const TABS = [
     { id: 'todos' as const, label: 'Todos', count: open.length },
+    { id: 'features' as const, label: 'Features', count: inFlight.length },
     { id: 'sessions' as const, label: 'Sessions', count: unfinished.length + history.length + live.length },
     { id: 'project' as const, label: 'Project' },
   ]
@@ -295,6 +301,17 @@ export function DetailPanel({
             </ul>
           )}
         </Section>
+      )}
+
+      {tab === 'features' && (
+        <FeatureBoard
+          root={card.root}
+          features={detail.features}
+          sessions={detail.sessions}
+          todos={detail.todos}
+          onChanged={onChanged}
+          onCopy={onCopy}
+        />
       )}
 
       {tab === 'sessions' && (

@@ -5,7 +5,7 @@
 import { existsSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, join } from 'node:path'
 
 export const HOME = homedir()
 export const CLAUDE_DIR = process.env.CLAUDE_CONFIG_DIR ?? join(HOME, '.claude')
@@ -14,6 +14,7 @@ export const CLAUDO_DIR = join(CLAUDE_DIR, 'claudo')
 const SCAN_DAYS = Number(process.env.CLAUDO_SCAN_DAYS ?? 30)
 
 export type { SessionSummary, Tokens } from '../shared/types'
+import { ROOT_MARKER, rootCandidates } from '../shared/project'
 import type { SessionSummary } from '../shared/types'
 
 /** A session that is open right now, as the CLI itself reports it. */
@@ -130,15 +131,7 @@ const rootCache = new Map<string, string>()
 export function projectRoot(path: string): string {
   const hit = rootCache.get(path)
   if (hit) return hit
-  let dir = path
-  let found = path
-  while (dir.length > HOME.length && dir !== '/') {
-    if (existsSync(join(dir, '.git'))) {
-      found = dir
-      break
-    }
-    dir = dirname(dir)
-  }
+  const found = rootCandidates(path, HOME).find(dir => existsSync(join(dir, ROOT_MARKER))) ?? path
   rootCache.set(path, found)
   return found
 }

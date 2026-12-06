@@ -4,6 +4,7 @@
 
 import { isUnfinished, resumeCommand, sessionName, spendSince, whyLabel } from '../shared/sessions'
 import { addDays, dayOf } from '../shared/time'
+import { countStates } from '../shared/features'
 import type { Feature, FeatureState, ProjectPrefs, Todo } from '../shared/types'
 import { type GitInfo, type LiveSession, type SessionSummary, displayName, projectRoot } from './sources'
 import type { ProjectStatus } from '../shared/types'
@@ -92,15 +93,6 @@ export type ProjectDetail = {
 }
 
 const slugOf = (root: string) => root.replace(/^\/+/, '').replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase()
-
-const EMPTY_FEATURES: Record<FeatureState, number> = {
-  idea: 0,
-  next: 0,
-  building: 0,
-  done: 0,
-  broken: 0,
-  parked: 0,
-}
 
 /** How a project is going, from the signals rather than from anything you typed. */
 function health(c: {
@@ -240,9 +232,7 @@ export function buildSnapshot(input: {
     const next = [...overdue, ...open.filter(t => t.due === today), ...open]
       .sort((a, b) => a.due.localeCompare(b.due))
       .at(0)
-    const mine = features.filter(f => f.root === root)
-    const counts = { ...EMPTY_FEATURES }
-    for (const f of mine) counts[f.state] += 1
+    const counts = countStates(features.filter(f => f.root === root))
 
     const working = b.live.filter(l => l.status === 'busy' || l.status === 'running').length
     const sessionBranch = b.live.find(l => (l.status === 'busy' || l.status === 'running') && l.branch)?.branch
