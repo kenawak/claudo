@@ -2,6 +2,14 @@
 
 A todo list you share with Claude, plus the sessions you left unfinished and what they cost you.
 
+**[claudo.kenawak.dev](https://claudo.kenawak.dev)** · [download the Mac app](https://github.com/kenawak/claudo/releases/latest)
+
+```sh
+git clone https://github.com/kenawak/claudo.git
+cd claudo && bun install
+bun run board            # → http://127.0.0.1:4747
+```
+
 Run `/todo` in any Claude Code session to open the pane:
 
 - **Today**: overdue todos (carried over and marked with the day they were from), today's and tomorrow's. `○` marks one done, `→` pushes it a day, `✕` removes it. Type in the field to add one; start with `tmr`, a weekday (`fri`) or `+3` to pick the day.
@@ -30,8 +38,16 @@ loads `127.0.0.1:4747`, so every feature lands there the moment the daemon has
 it. What the app adds is that the daemon is always up — it starts one on launch
 unless something already answers on that port, the tray can restart it, and
 quitting stops the one it started. A GUI app inherits almost no `PATH`, so it
-looks for `bun` in the usual places; the checkout path is baked in at build time
-and `CLAUDO_ROOT` overrides it if the repo moves.
+looks for `bun` in the usual places.
+
+It also has to find this checkout, because that is where the daemon it runs
+lives. A build made here knows the path it was built from, but a build someone
+downloaded knows nothing, so it looks in order: `CLAUDO_ROOT`, the `root` the
+daemon writes into `~/.claude/claudo/daemon.json` every time it starts, the
+folders people keep repos in (`~/claudo`, `~/Work/claudo`, `~/src/claudo` and
+the like), and last the path this build was made from. Running `bun run board`
+once is enough to pin it, wherever the repo lives. With nothing found, the app
+says so in its window and gives you the commands.
 
 Install it to `/Applications` before relying on boot-start: the autostart plugin
 registers whatever path it is launched from, and a path inside `target/` breaks
@@ -44,8 +60,17 @@ moves.
 Builds are **ad-hoc signed**: a real signature with no certificate behind it.
 Hardened runtime is on and the bundle is sealed, so the app has a stable code
 identity and macOS stops re-asking for its permissions on every rebuild — but
-the signature vouches for nobody, so the app only opens on the Mac that built
-it. Copied anywhere else, Gatekeeper refuses it outright.
+the signature vouches for nobody. A build you made opens fine on the Mac that
+made it. The same build downloaded from the releases page arrives with a
+quarantine flag on it, and Gatekeeper refuses it as damaged until that flag is
+cleared:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/claudo.app
+```
+
+That is what the product page tells people to do, and it is the honest version
+of shipping unsigned. The two steps below are how to stop asking it of them.
 
 To get a build that opens on any Mac, `release-app.sh` picks up two things if
 they exist. Neither is a file, neither is in this repo, and neither is ever
@@ -77,6 +102,10 @@ With both in place `bun run app` signs, zips, submits, waits for Apple, staples
 the ticket onto the app and the dmg, and prints Gatekeeper's verdict. With only
 the certificate it signs and says why it did not notarise. With neither it falls
 back to ad-hoc and tells you.
+
+The disk image is built by `hdiutil` rather than by Tauri's own dmg step, which
+drives Finder with AppleScript to lay the window out and then cannot unmount the
+volume again on a Mac where something is holding it open.
 
 ## The board
 
