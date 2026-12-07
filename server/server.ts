@@ -32,7 +32,8 @@ import {
 const PORT = Number(process.env.CLAUDO_PORT ?? 4747)
 const LIVE_MS = 5_000
 const SCAN_MS = 60_000
-const SCANNER = join(dirname(import.meta.dir), 'scan/scan.mjs')
+const ROOT = dirname(import.meta.dir)
+const SCANNER = join(ROOT, 'scan/scan.mjs')
 
 const store = makeStore(
   {
@@ -396,9 +397,11 @@ const server = Bun.serve({
 const startedAt = Date.now()
 const url = `http://127.0.0.1:${server.port}`
 
-// A note for the plugin: where the board is, and whether it is still up.
+// A note for the plugin and the desktop app: where the board is, whether it is
+// still up, and which checkout it was started from — which is how an app that
+// was downloaded rather than built here finds the code to run.
 await store.board.change(data => data) // makes sure the store folder exists
-await writeFile(join(CLAUDO_DIR, 'daemon.json'), `${JSON.stringify({ url, port: server.port, pid: process.pid, startedAt }, null, 2)}\n`)
+await writeFile(join(CLAUDO_DIR, 'daemon.json'), `${JSON.stringify({ url, port: server.port, pid: process.pid, startedAt, root: ROOT }, null, 2)}\n`)
 
 // The plugin writes the same files from any terminal; watching the folder picks
 // that up whatever editor or session made the change.

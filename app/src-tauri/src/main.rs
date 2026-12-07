@@ -65,16 +65,52 @@ fn find_bun() -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// Where the checkout lives. Baked in at build time, overridable at runtime so
-/// the app survives the repo being moved.
-fn project_root() -> PathBuf {
+/// A folder is a claudo checkout if the daemon is in it.
+fn is_checkout(path: &Path) -> bool {
+    path.join("server/server.ts").is_file()
+}
+
+/// The daemon records where it was started from, so running the board once
+/// from a terminal is all it takes to tell the app where the checkout is —
+/// wherever on disk that happens to be.
+fn root_from_daemon_note(home: &str) -> Option<PathBuf> {
+    let claude =
+        std::env::var("CLAUDE_CONFIG_DIR").unwrap_or_else(|_| format!("{home}/.claude"));
+    let text = std::fs::read_to_string(PathBuf::from(claude).join("claudo/daemon.json")).ok()?;
+    let note: serde_json::Value = serde_json::from_str(&text).ok()?;
+    Some(PathBuf::from(note.get("root")?.as_str()?))
+}
+
+/// Where the checkout lives. An app someone downloaded has no idea, so it
+/// looks: the environment, the note the daemon left, the folders people
+/// actually keep repos in, and last the path this build was made from — which
+/// exists only on the machine that built it.
+fn project_root() -> Option<PathBuf> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut tried: Vec<PathBuf> = Vec::new();
+
     if let Ok(root) = std::env::var("CLAUDO_ROOT") {
-        let path = PathBuf::from(root);
-        if path.join("server/server.ts").is_file() {
-            return path;
-        }
+        tried.push(PathBuf::from(root));
     }
-    PathBuf::from(env!("CLAUDO_ROOT"))
+    if let Some(noted) = root_from_daemon_note(&home) {
+        tried.push(noted);
+    }
+    for folder in [
+        "", "Work", "Work/Projects", "Projects", "src", "code", "dev", "Developer",
+        "Documents", "repos", "git",
+    ] {
+        let mut path = PathBuf::from(&home);
+        if !folder.is_empty() {
+            path.push(folder);
+        }
+        path.push("claudo");
+        tried.push(path);
+    }
+    if let Some(built) = option_env!("CLAUDO_ROOT") {
+        tried.push(PathBuf::from(built));
+    }
+
+    tried.into_iter().find(|path| is_checkout(path))
 }
 
 fn start_daemon(root: &Path) -> Result<Child, String> {
@@ -95,13 +131,9 @@ fn ensure_daemon(state: &State<'_, Daemon>) -> Result<(), String> {
     if is_up() {
         return Ok(());
     }
-    let root = project_root();
-    if !root.join("server/server.ts").is_file() {
-        return Err(format!(
-            "no claudo checkout at {} — set CLAUDO_ROOT to where it lives",
-            root.display()
-        ));
-    }
+    let root = project_root().ok_or_else(|| {
+        "no claudo checkout found — clone it, or set CLAUDO_ROOT to where it lives".to_string()
+    })?;
     let child = start_daemon(&root)?;
     *state.0.lock().unwrap() = Some(child);
     Ok(())
@@ -116,17 +148,26 @@ fn stop_daemon(state: &State<'_, Daemon>) {
 
 /// The board window, or focus the one already open.
 fn show_board(app: &AppHandle) {
+    let up = is_up();
     if let Some(window) = app.get_webview_window("board") {
+        // A window that opened on the placeholder has to be sent to the board
+        // once the daemon answers, or it sits on the placeholder forever.
+        if up {
+            let _ = window.navigate(BOARD_URL.parse().expect("the board URL is a constant"));
+        }
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
         return;
     }
-    // Until the daemon answers, the bundled page explains itself.
-    let url = if is_up() {
+    // Until the daemon answers, the bundled page explains itself — and says
+    // something different when there is no checkout for it to answer from.
+    let url = if up {
         WebviewUrl::External(BOARD_URL.parse().expect("the board URL is a constant"))
-    } else {
+    } else if project_root().is_some() {
         WebviewUrl::App("index.html".into())
+    } else {
+        WebviewUrl::App("index.html?setup".into())
     };
     let built = WebviewWindowBuilder::new(app, "board", url)
         .title("claudo")
@@ -200,9 +241,13 @@ fn main() {
                 .build(app)?;
 
             // Open the window once the daemon answers, so the first paint is
-            // the board itself rather than the placeholder.
+            // the board itself rather than the placeholder. With no checkout
+            // to start there is nothing to wait for: say so straight away.
+            let startable = project_root().is_some();
             thread::spawn(move || {
-                wait_until_up(Duration::from_secs(25));
+                if startable {
+                    wait_until_up(Duration::from_secs(25));
+                }
                 let opener = handle.clone();
                 let _ = handle.run_on_main_thread(move || show_board(&opener));
             });

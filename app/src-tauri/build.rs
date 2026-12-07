@@ -1,6 +1,7 @@
 fn main() {
-    // Bake in where this checkout lives, so the app can start the daemon from
-    // it. CLAUDO_ROOT at runtime overrides this if the repo ever moves.
+    // Bake in where this checkout lives, as the last place the app looks for
+    // one. It is right on the machine that built the app and meaningless on
+    // any other, which is why project_root() tries everything else first.
     let manifest = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets this");
     let root = std::path::Path::new(&manifest)
         .parent()
