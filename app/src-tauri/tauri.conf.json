@@ -17,8 +17,7 @@
   "bundle": {
     "active": true,
     "targets": [
-      "app",
-      "dmg"
+      "app"
     ],
     "category": "DeveloperTool",
     "shortDescription": "The control room for everything you build with Claude",

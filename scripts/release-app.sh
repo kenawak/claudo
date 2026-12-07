@@ -46,11 +46,28 @@ say "building"
 npx --yes @tauri-apps/cli@2 build --config "$config"
 
 app=app/src-tauri/target/release/bundle/macos/claudo.app
-dmg=$(ls -t app/src-tauri/target/release/bundle/dmg/*.dmg 2>/dev/null | head -1 || true)
 
 say "checking the signature"
 codesign --verify --deep --strict --verbose=2 "$app"
 codesign -dv "$app" 2>&1 | grep -E 'Signature|TeamIdentifier|flags'
+
+# ------------------------------------------------------------- the disk image
+
+# Tauri's own dmg step drives Finder with AppleScript to lay the window out,
+# and where Finder or Spotlight keeps hold of the mounted volume it can never
+# unmount it again ("hdiutil: couldn't unmount - Resource busy"). hdiutil on
+# its own is enough: the app, and a link to drop it into, is the whole layout.
+say "building the disk image"
+version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+dmg=app/src-tauri/target/release/bundle/dmg/claudo_${version}_aarch64.dmg
+stage=$(mktemp -d)
+ditto "$app" "$stage/claudo.app"
+ln -s /Applications "$stage/Applications"
+mkdir -p "$(dirname "$dmg")"
+rm -f "$dmg"
+hdiutil create -volname claudo -srcfolder "$stage" -ov -format UDZO -quiet "$dmg"
+rm -rf "$stage"
+echo "$(du -h "$dmg" | cut -f1) — $dmg"
 
 # --------------------------------------------------------------- notarisation
 
@@ -71,7 +88,7 @@ else
   zip=$(mktemp -d)/claudo.zip
   ditto -c -k --keepParent "$app" "$zip"
   notarise "$zip" "$app"
-  [ -n "$dmg" ] && notarise "$dmg" "$dmg"
+  notarise "$dmg" "$dmg"
   rm -rf "$(dirname "$zip")"
   say "gatekeeper's verdict"
   spctl -a -vvv "$app"
@@ -99,4 +116,4 @@ fi
 
 say "done"
 echo "$app"
-[ -n "$dmg" ] && echo "$dmg"
+echo "$dmg"
