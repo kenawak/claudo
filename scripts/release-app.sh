@@ -40,6 +40,11 @@ else
   config='{"bundle":{"macOS":{"signingIdentity":"-"}}}'
 fi
 
+# ------------------------------------------------------------------ the daemon
+
+say "compiling the board into one binary"
+bash scripts/daemon.sh
+
 # ----------------------------------------------------------------- the bundles
 
 say "building"
@@ -50,6 +55,26 @@ app=app/src-tauri/target/release/bundle/macos/claudo.app
 say "checking the signature"
 codesign --verify --deep --strict --verbose=2 "$app"
 codesign -dv "$app" 2>&1 | grep -E 'Signature|TeamIdentifier|flags'
+
+# The daemon is signed as nested code inside the bundle, and it is Bun, so it
+# needs the JIT entitlements too. Tauri signs sidecars with the app's identity
+# but not the app's entitlements, so that is done here — and re-signing nested
+# code breaks the outer seal, which is why the bundle is signed again after.
+say "entitling the daemon"
+entitle() { # <binary or bundle>
+  # A timestamp needs a real certificate behind it; ad-hoc cannot have one.
+  set -- --force --options runtime --entitlements app/src-tauri/claudo.entitlements "$@"
+  if [ -n "$identity" ]; then
+    codesign "$@" --timestamp --sign "$identity"
+  else
+    codesign "$@" --sign -
+  fi
+}
+entitle "$app/Contents/MacOS/claudod"   # nested code, signed last-to-first
+entitle "$app"                          # re-seals the bundle around it
+codesign --verify --deep --strict "$app"
+codesign -d --entitlements - "$app/Contents/MacOS/claudod" 2>&1 | grep -q allow-jit &&
+  echo "the daemon is allowed to JIT"
 
 # ------------------------------------------------------------- the disk image
 

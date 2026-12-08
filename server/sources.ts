@@ -13,6 +13,13 @@ export const CLAUDO_DIR = join(CLAUDE_DIR, 'claudo')
 
 const SCAN_DAYS = Number(process.env.CLAUDO_SCAN_DAYS ?? 30)
 
+/**
+ * Whether this is the compiled daemon rather than `bun run server/server.ts`.
+ * A compiled binary has no checkout behind it: every file it needs is inside
+ * it, and `import.meta.dir` points at the virtual filesystem that holds them.
+ */
+export const COMPILED = import.meta.dir.startsWith('/$bunfs')
+
 export type { SessionSummary, Tokens } from '../shared/types'
 import { ROOT_MARKER, rootCandidates } from '../shared/project'
 import type { SessionSummary } from '../shared/types'
@@ -62,6 +69,10 @@ const BINS = (name: string) => [
   `/usr/local/bin/${name}`,
   join(HOME, `.local/bin/${name}`),
   `/usr/bin/${name}`,
+  // Where Claude Code's own installers put it, for a daemon the desktop app
+  // started: a GUI process inherits almost no PATH, so `claude` alone misses.
+  join(CLAUDE_DIR, `local/${name}`),
+  join(HOME, `.bun/bin/${name}`),
 ].filter((p): p is string => Boolean(p))
 
 const resolved = new Map<string, string>()
@@ -114,9 +125,16 @@ export async function liveSessions(): Promise<LiveSession[]> {
     })
 }
 
-/** The transcripts, through the scanner the plugin already uses. */
-export async function scanSessions(scriptPath: string): Promise<{ sessions: SessionSummary[]; tzOffsetMin: number }> {
-  const out = await run([process.execPath, scriptPath, '--days', String(SCAN_DAYS)], HOME, 180_000)
+/**
+ * The transcripts, through the same scanner the plugin uses — but run by a
+ * second copy of this process rather than as a file on disk, because a
+ * compiled daemon has no `scan/scan.mjs` to point node at. Reading every
+ * transcript is the one slow thing the board does, so it stays in a child
+ * that can be killed on a timeout without taking the board with it.
+ */
+export async function scanSessions(): Promise<{ sessions: SessionSummary[]; tzOffsetMin: number }> {
+  const self = COMPILED ? [process.execPath] : [process.execPath, join(import.meta.dir, 'server.ts')]
+  const out = await run([...self, '--scan', '--days', String(SCAN_DAYS)], HOME, 180_000)
   if (out.exitCode !== 0) throw new Error(out.stderr.trim().split('\n').pop() || `scanner exited ${out.exitCode}`)
   const parsed = JSON.parse(out.stdout) as { sessions: SessionSummary[]; tzOffsetMin?: number }
   return { sessions: parsed.sessions, tzOffsetMin: parsed.tzOffsetMin ?? new Date().getTimezoneOffset() }

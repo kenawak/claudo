@@ -1,6 +1,6 @@
 {
   "name": "claudo",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Todos, features and project control room for your Claude Code work",
   "type": "module",
@@ -8,6 +8,7 @@
     "board": "bun run server/server.ts",
     "dev": "bun --hot server/server.ts",
     "site": "bun run site/serve.ts",
+    "daemon": "bash scripts/daemon.sh",
     "app": "bash scripts/release-app.sh",
     "app:install": "bash scripts/release-app.sh --install",
     "test": "bun test shared"
@@ -22,5 +23,8 @@
     "@types/react-dom": "^19.3.0",
     "bun-plugin-tailwind": "^0.1.2",
     "tailwindcss": "^4.3.5"
+  },
+  "engines": {
+    "bun": ">=1.4.0"
   }
 }

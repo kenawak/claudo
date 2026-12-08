@@ -26,41 +26,42 @@
       }
       pre .c { color: oklch(0.73 0.022 250) }
       pre .g { color: oklch(0.8 0.19 148) }
+      em { color: oklch(0.88 0.012 250); font-style: normal; font-weight: 600 }
+      .mono { color: oklch(0.88 0.012 250) }
       .after { margin-top: 18px; font-size: 12px }
       [hidden] { display: none !important }
       @media (prefers-reduced-motion: reduce) { .dot { animation: none } }
     </style>
   </head>
   <body>
-    <!-- Two states, and the app picks between them: the daemon is coming up,
-         or there is no checkout on this machine for it to come up from. -->
+    <!-- Two states, and the app picks between them: the board is coming up,
+         or it was given 25 seconds and never answered. -->
     <div id="starting">
       <div class="dot"></div>
       <b>Starting the board…</b>
       127.0.0.1:4747
     </div>
 
-    <div id="setup" hidden>
-      <b>claudo needs its checkout</b>
+    <div id="stalled" hidden>
+      <b>The board didn't come up</b>
       <p>
-        This app is the window and the menu bar icon. The board itself is a small
-        daemon that reads your sessions, and it lives in the repo — which isn't on
-        this Mac yet, or isn't anywhere claudo thought to look.
+        The board runs inside this app, so there is nothing to install — which
+        also means this shouldn't happen. The menu bar icon can try again:
+        <em>Restart the daemon</em>. If it keeps happening, the daemon writes
+        the reason when it is run from a terminal:
       </p>
-      <pre><span class="c"># anywhere you keep repos</span>
-git clone <span class="g">https://github.com/kenawak/claudo.git</span>
-cd claudo &amp;&amp; bun install
-bun run board</pre>
+      <pre><span class="c"># the same board this app runs</span>
+/Applications/claudo.app/Contents/MacOS/<span class="g">claudod</span></pre>
       <p class="after">
-        Run the board once and claudo remembers where it is, wherever you put it.
-        Then open it again from the menu bar.
+        It needs the <span class="mono">claude</span> CLI on this Mac to see
+        your sessions, and <span class="mono">git</span> to read your repos.
       </p>
     </div>
 
     <script>
-      if (location.search.includes('setup')) {
+      if (location.search.includes('stalled')) {
         document.getElementById('starting').hidden = true
-        document.getElementById('setup').hidden = false
+        document.getElementById('stalled').hidden = false
       }
     </script>
   </body>

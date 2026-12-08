@@ -4,10 +4,13 @@ A todo list you share with Claude, plus the sessions you left unfinished and wha
 
 **[claudo.kenawak.dev](https://claudo.kenawak.dev)** · [download the Mac app](https://github.com/kenawak/claudo/releases/latest)
 
+The app carries the board inside it: drag it to Applications and it works —
+nothing to install, no runtime, no checkout. To work on claudo instead:
+
 ```sh
 git clone https://github.com/kenawak/claudo.git
-cd claudo && bun install
-bun run board            # → http://127.0.0.1:4747
+cd claudo && bun install     # needs bun 1.4+ — `bun upgrade` on an older one
+bun run board                # → http://127.0.0.1:4747
 ```
 
 Run `/todo` in any Claude Code session to open the pane:
@@ -23,7 +26,7 @@ tomorrow" or "what's left from yesterday?", and it offers to save a todo when wo
 feature board — `feature_add`, `feature_list`, `feature_update` — which it is told to keep current as it works,
 so a feature moves to *building* when it starts and *done* when it has verified it, without being asked.
 
-Todos are kept in the plugin's store, shared by all your sessions. The scanner (`scan/scan.mjs`, needs Node) reads `~/.claude/projects` and caches its results in `~/.claude/claudo/scan-cache.json`.
+Todos are kept in the plugin's store, shared by all your sessions. The scanner (`scan/scan.mjs`) reads `~/.claude/projects` and caches its results in `~/.claude/claudo/scan-cache.json`. The plugin runs it as a script with whichever of node or bun the machine has; the board imports it, which is how it ends up inside the compiled daemon too.
 
 
 ## The desktop app
@@ -33,21 +36,26 @@ bun run app              # build  → app/src-tauri/target/release/bundle/
 bun run app:install      # build, then replace /Applications/claudo.app
 ```
 
-A 3.4MB Tauri shell around the same board. It is not a second UI: the window
-loads `127.0.0.1:4747`, so every feature lands there the moment the daemon has
-it. What the app adds is that the daemon is always up — it starts one on launch
-unless something already answers on that port, the tray can restart it, and
-quitting stops the one it started. A GUI app inherits almost no `PATH`, so it
-looks for `bun` in the usual places.
+A Tauri shell around the same board — not a second UI: the window loads
+`127.0.0.1:4747`, so every feature lands there the moment the daemon has it.
 
-It also has to find this checkout, because that is where the daemon it runs
-lives. A build made here knows the path it was built from, but a build someone
-downloaded knows nothing, so it looks in order: `CLAUDO_ROOT`, the `root` the
-daemon writes into `~/.claude/claudo/daemon.json` every time it starts, the
-folders people keep repos in (`~/claudo`, `~/Work/claudo`, `~/src/claudo` and
-the like), and last the path this build was made from. Running `bun run board`
-once is enough to pin it, wherever the repo lives. With nothing found, the app
-says so in its window and gives you the commands.
+**The board ships inside it.** `release-app.sh` compiles the daemon with
+`bun build --compile` into one file — the bun runtime, React, the bundled page
+and the transcript scanner, all of it — and Tauri carries that file in the
+bundle as `Contents/MacOS/claudod`. The app starts the binary beside itself.
+So an app someone downloads needs nothing else on the Mac: no bun, no clone,
+no `bun install`. It costs about 60MB of bundle to not ask that of anyone.
+
+Two things it still expects to find, and degrades without rather than refusing
+to start: the `claude` CLI, for what is running right now, and `git`, for the
+state of your repos. A GUI app inherits almost no `PATH`, so the daemon looks
+for both in the usual places (`~/.local/bin`, Homebrew, `/usr/bin`, and
+Claude Code's own install folder) instead of trusting `PATH`.
+
+**It gets out of the way of a checkout.** The app never starts a second daemon:
+if something already answers on 4747 — `bun run dev` in a terminal, say — the
+window loads that one. Which means you can work on the board with the app
+running, and `CLAUDO_DAEMON` points it at a daemon you built yourself.
 
 Install it to `/Applications` before relying on boot-start: the autostart plugin
 registers whatever path it is launched from, and a path inside `target/` breaks
@@ -57,7 +65,14 @@ moves.
 
 ### Signing it
 
-Builds are **ad-hoc signed**: a real signature with no certificate behind it.
+The daemon is nested code inside the bundle, so it carries its own signature —
+and because it is Bun, it needs `com.apple.security.cs.allow-jit` to run under
+hardened runtime at all (`app/src-tauri/claudo.entitlements`). Tauri signs
+sidecars with the app's identity but not its entitlements, so `release-app.sh`
+signs the daemon itself and then re-seals the bundle around it. Without that
+the app launches and the board never comes up.
+
+Builds are otherwise **ad-hoc signed**: a real signature with no certificate behind it.
 Hardened runtime is on and the bundle is sealed, so the app has a stable code
 identity and macOS stops re-asking for its permissions on every rebuild — but
 the signature vouches for nobody. A build you made opens fine on the Mac that
@@ -131,9 +146,12 @@ git detail. Folders you merely `cd`'d through, like `~/Work`, are archived by
 default; pin or archive anything from its page.
 
 **How it stays current.** `claude agents --json` every 5s for what is running,
-`scan/scan.mjs` every 60s for the transcripts, and a watch on the store folder —
-so a todo you add in a terminal shows up here a second later, and one you add
-here is in the `/todo` pane and in Claude's context on the next session.
+the scanner every 60s for the transcripts, and a watch on the store folder — so
+a todo you add in a terminal shows up here a second later, and one you add here
+is in the `/todo` pane and in Claude's context on the next session. The scan
+runs in a second copy of the daemon (`claudod --scan`) rather than in the
+board's own process, so a wedged read can be killed without taking the board
+down with it.
 
 ### The feature board
 
@@ -183,9 +201,10 @@ reading: a session can do a great deal and achieve nothing.
 | `hooks/` | the plugin: the `/todo` pane, the six tools, the session hooks |
 | `server/` | the daemon: sources (live, scan, git), the snapshot builder, the HTTP + SSE routes |
 | `web/` | the page: React and Tailwind, served and transpiled by Bun with no build step |
-| `scan/scan.mjs` | the transcript reader, cached by file size and mtime |
+| `scan/scan.mjs` | the transcript reader, cached by file size and mtime — a script to the plugin, an import to the daemon |
+| `scripts/daemon.sh` | compiles the board into the one binary the app ships |
 | `design-system/claudo-board/` | the generated design system the page is built from: `MASTER.md`, `tokens.css`, `tokens.json` |
-| `app/` | the desktop app: a Tauri shell that keeps the daemon up, shows the board, and comes back after a reboot |
+| `app/` | the desktop app: a Tauri shell that carries the compiled daemon, keeps it up, and comes back after a reboot |
 | `site/` | the product page: two static files, no build, open `site/index.html` or serve the folder |
 
 The rule that keeps this from sprawling: **nothing is defined twice.** The plugin

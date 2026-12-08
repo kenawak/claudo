@@ -1,14 +1,16 @@
 // claudo, as a desktop app.
 //
-// The app is a shell: the board itself is the same local daemon and the same
-// page you get from `bun run board`. What the app adds is that the daemon is
-// always up (started here, restarted from the tray) and that it comes back on
-// its own after a reboot.
+// The app is a shell around the board, and it carries the board with it: the
+// daemon is compiled into a single binary that sits beside this one inside the
+// bundle, so an app someone downloaded needs nothing else installed — no bun,
+// no checkout, no `bun install`. What the app adds on top is that the daemon
+// is always up (started here, restarted from the tray) and that it comes back
+// on its own after a reboot.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::net::{SocketAddr, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
@@ -22,6 +24,7 @@ use tauri_plugin_autostart::MacosLauncher;
 
 const PORT: u16 = 4747;
 const BOARD_URL: &str = "http://127.0.0.1:4747";
+const DAEMON: &str = "claudod";
 
 /// The daemon this app started, so it can be stopped and restarted.
 #[derive(Default)]
@@ -48,93 +51,43 @@ fn wait_until_up(limit: Duration) -> bool {
     false
 }
 
-/// A GUI app inherits almost no PATH, so bun has to be found by looking.
-fn find_bun() -> Option<PathBuf> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let candidates = [
-        std::env::var("CLAUDO_BUN_BIN").unwrap_or_default(),
-        format!("{home}/.bun/bin/bun"),
-        "/opt/homebrew/bin/bun".into(),
-        "/usr/local/bin/bun".into(),
-        format!("{home}/.local/bin/bun"),
-    ];
-    candidates
-        .iter()
-        .filter(|p| !p.is_empty())
-        .map(PathBuf::from)
-        .find(|p| p.is_file())
-}
-
-/// A folder is a claudo checkout if the daemon is in it.
-fn is_checkout(path: &Path) -> bool {
-    path.join("server/server.ts").is_file()
-}
-
-/// The daemon records where it was started from, so running the board once
-/// from a terminal is all it takes to tell the app where the checkout is —
-/// wherever on disk that happens to be.
-fn root_from_daemon_note(home: &str) -> Option<PathBuf> {
-    let claude =
-        std::env::var("CLAUDE_CONFIG_DIR").unwrap_or_else(|_| format!("{home}/.claude"));
-    let text = std::fs::read_to_string(PathBuf::from(claude).join("claudo/daemon.json")).ok()?;
-    let note: serde_json::Value = serde_json::from_str(&text).ok()?;
-    Some(PathBuf::from(note.get("root")?.as_str()?))
-}
-
-/// Where the checkout lives. An app someone downloaded has no idea, so it
-/// looks: the environment, the note the daemon left, the folders people
-/// actually keep repos in, and last the path this build was made from — which
-/// exists only on the machine that built it.
-fn project_root() -> Option<PathBuf> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let mut tried: Vec<PathBuf> = Vec::new();
-
-    if let Ok(root) = std::env::var("CLAUDO_ROOT") {
-        tried.push(PathBuf::from(root));
-    }
-    if let Some(noted) = root_from_daemon_note(&home) {
-        tried.push(noted);
-    }
-    for folder in [
-        "", "Work", "Work/Projects", "Projects", "src", "code", "dev", "Developer",
-        "Documents", "repos", "git",
-    ] {
-        let mut path = PathBuf::from(&home);
-        if !folder.is_empty() {
-            path.push(folder);
+/// The daemon, which ships inside this bundle: `externalBin` in
+/// tauri.conf.json puts it next to this executable in `Contents/MacOS`.
+/// Nothing is looked up on the machine, which is the point — the only thing
+/// the board needs on a Mac that has never seen it is this app.
+fn daemon_binary() -> Option<PathBuf> {
+    if let Ok(path) = std::env::var("CLAUDO_DAEMON") {
+        let path = PathBuf::from(path);
+        if path.is_file() {
+            return Some(path);
         }
-        path.push("claudo");
-        tried.push(path);
     }
-    if let Some(built) = option_env!("CLAUDO_ROOT") {
-        tried.push(PathBuf::from(built));
-    }
-
-    tried.into_iter().find(|path| is_checkout(path))
+    let beside = std::env::current_exe().ok()?.parent()?.join(DAEMON);
+    beside.is_file().then_some(beside)
 }
 
-fn start_daemon(root: &Path) -> Result<Child, String> {
-    let bun = find_bun().ok_or_else(|| {
-        "could not find bun — install it, or set CLAUDO_BUN_BIN to its path".to_string()
-    })?;
-    Command::new(bun)
-        .arg("run")
-        .arg("server/server.ts")
-        .current_dir(root)
+fn start_daemon() -> Result<Child, String> {
+    let daemon = daemon_binary()
+        .ok_or_else(|| format!("{DAEMON} is missing from this build — rebuild the app"))?;
+    Command::new(daemon)
+        // The daemon reads ~/.claude and shells out to git in other people's
+        // repos; it has no use for a working directory of its own, and home is
+        // the one directory that is certain to exist.
+        .current_dir(std::env::var("HOME").unwrap_or_else(|_| "/".into()))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("could not start the board daemon: {e}"))
 }
 
+/// Start the daemon unless something already answers on the port — which it
+/// will when the board is being run from a checkout in a terminal, and that
+/// one should win, because it is the one being worked on.
 fn ensure_daemon(state: &State<'_, Daemon>) -> Result<(), String> {
     if is_up() {
         return Ok(());
     }
-    let root = project_root().ok_or_else(|| {
-        "no claudo checkout found — clone it, or set CLAUDO_ROOT to where it lives".to_string()
-    })?;
-    let child = start_daemon(&root)?;
+    let child = start_daemon()?;
     *state.0.lock().unwrap() = Some(child);
     Ok(())
 }
@@ -146,8 +99,9 @@ fn stop_daemon(state: &State<'_, Daemon>) {
     }
 }
 
-/// The board window, or focus the one already open.
-fn show_board(app: &AppHandle) {
+/// The board window, or focus the one already open. `stalled` is the window
+/// opening after the wait ran out, which is the one case worth saying out loud.
+fn show_board(app: &AppHandle, stalled: bool) {
     let up = is_up();
     if let Some(window) = app.get_webview_window("board") {
         // A window that opened on the placeholder has to be sent to the board
@@ -160,14 +114,14 @@ fn show_board(app: &AppHandle) {
         let _ = window.set_focus();
         return;
     }
-    // Until the daemon answers, the bundled page explains itself — and says
-    // something different when there is no checkout for it to answer from.
+    // Until the daemon answers, the bundled page stands in: waiting for it, or
+    // saying that it never came up and what the tray can do about that.
     let url = if up {
         WebviewUrl::External(BOARD_URL.parse().expect("the board URL is a constant"))
-    } else if project_root().is_some() {
-        WebviewUrl::App("index.html".into())
+    } else if stalled {
+        WebviewUrl::App("index.html?stalled".into())
     } else {
-        WebviewUrl::App("index.html?setup".into())
+        WebviewUrl::App("index.html".into())
     };
     let built = WebviewWindowBuilder::new(app, "board", url)
         .title("claudo")
@@ -213,7 +167,7 @@ fn main() {
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "open" => show_board(app),
+                    "open" => show_board(app, false),
                     "restart" => {
                         let state: State<'_, Daemon> = app.state();
                         stop_daemon(&state);
@@ -235,21 +189,17 @@ fn main() {
                         ..
                     } = event
                     {
-                        show_board(tray.app_handle());
+                        show_board(tray.app_handle(), false);
                     }
                 })
                 .build(app)?;
 
             // Open the window once the daemon answers, so the first paint is
-            // the board itself rather than the placeholder. With no checkout
-            // to start there is nothing to wait for: say so straight away.
-            let startable = project_root().is_some();
+            // the board itself rather than the placeholder.
             thread::spawn(move || {
-                if startable {
-                    wait_until_up(Duration::from_secs(25));
-                }
+                let came_up = wait_until_up(Duration::from_secs(25));
                 let opener = handle.clone();
-                let _ = handle.run_on_main_thread(move || show_board(&opener));
+                let _ = handle.run_on_main_thread(move || show_board(&opener, !came_up));
             });
 
             Ok(())

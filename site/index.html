@@ -69,7 +69,7 @@
               </button>
             </div>
           </div>
-          <p class="cta-note">macOS 11 or newer · Apple silicon · needs bun and Claude Code</p>
+          <p class="cta-note">macOS 11 or newer · Apple silicon · nothing to install but Claude Code</p>
 
           <!-- The board, drawn in HTML with stand-in projects. -->
           <div class="shot-wrap frame">
@@ -268,10 +268,10 @@
       <!-- ── install ───────────────────────────────────────────────── -->
       <section id="install">
         <div class="wrap">
-          <h2>Get it running. <span class="soft">A download and two commands.</span></h2>
+          <h2>Get it running. <span class="soft">A download, and one line for the pane.</span></h2>
           <p class="sub">
-            The board is a small Bun process that runs from the checkout. The app is the window and the menu bar icon
-            over it. It keeps the daemon up and brings it back after a reboot.
+            The app carries the board inside it — the whole daemon, compiled into one file — so there is no runtime to
+            install and nothing to clone. It keeps that board up, and brings it back after a reboot.
           </p>
 
           <div class="get frame quiet">
@@ -282,7 +282,7 @@
               </p>
               <a class="btn btn-primary" href="https://github.com/kenawak/claudo/releases/latest/download/claudo-macos-apple-silicon.dmg">
                 <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-                Download claudo 0.2.0
+                Download claudo 0.3.0
               </a>
               <p class="dl-meta">.dmg · Apple silicon · macOS 11 or newer</p>
               <p class="caveat">
@@ -295,26 +295,33 @@ xattr -dr com.apple.quarantine /Applications/claudo.app</pre>
                 <b>Or build it yourself and skip all that.</b> A build you made on your own Mac is signed by your own
                 Mac, so nothing quarantines it: <span class="mono">bun run app:install</span> after the clone.
               </p>
+              <p class="dl-meta">
+                Bigger than it looks for a board — the bun runtime, the page and the transcript reader are all in
+                there, which is what you get instead of a list of prerequisites.
+              </p>
             </div>
             <div>
-              <h3>The board and the plugin</h3>
+              <h3>The plugin</h3>
               <p class="what">
-                The app runs the daemon out of this checkout, so it wants both. The board works on its own without the
-                app, and the plugin works on its own without either.
+                The <span class="mono">/todo</span> pane and the six tools Claude uses, inside Claude Code. It works on
+                its own without the app, and the app works without it.
               </p>
-              <pre><span class="c"># anywhere you keep repos</span>
-git clone <span class="g">https://github.com/kenawak/claudo.git</span>
-cd claudo &amp;&amp; bun install
-bun run board
-
-<span class="c"># → http://127.0.0.1:4747</span></pre>
-              <pre><span class="c"># the plugin, inside Claude Code</span>
-/plugin marketplace add <span class="g">./claudo</span>
+              <pre><span class="c"># in any Claude Code session</span>
+/plugin marketplace add <span class="g">kenawak/claudo</span>
 /plugin install claudo
 
 <span class="c"># then, in any session</span>
 /todo            <span class="c">open the pane</span>
 /todo tmr ship it</pre>
+              <p class="what">
+                Or run the board from source, which is also how you work on it:
+              </p>
+              <pre><span class="c"># needs bun 1.4 or newer</span>
+git clone <span class="g">https://github.com/kenawak/claudo.git</span>
+cd claudo &amp;&amp; bun install
+bun run board
+
+<span class="c"># → http://127.0.0.1:4747</span></pre>
             </div>
           </div>
         </div>

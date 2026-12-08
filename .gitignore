@@ -21,3 +21,6 @@ app/src-tauri/icons/icon.ico
 
 # Screenshots from the design skill
 .impeccable/
+
+# The board, compiled for the app bundle by scripts/release-app.sh
+app/src-tauri/binaries/

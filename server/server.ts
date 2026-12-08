@@ -11,6 +11,7 @@ import { watch } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
+import { cli as scanCli } from '../scan/scan.mjs'
 import index from '../web/index.html'
 import { isFeatureState } from '../shared/features'
 import { makeStore } from '../shared/store'
@@ -19,6 +20,7 @@ import type { Feature, FeatureState, ProjectPrefs } from '../shared/types'
 import { type ProjectCard, type Snapshot, buildDetail, buildSnapshot } from './board'
 import {
   CLAUDO_DIR,
+  COMPILED,
   type GitInfo,
   type LiveSession,
   type SessionSummary,
@@ -29,11 +31,21 @@ import {
   scanSessions,
 } from './sources'
 
+// Reading every transcript happens in a second copy of this process, and this
+// is that copy: it prints the scan and exits, so nothing below here runs. The
+// scanner is compiled into the daemon rather than read off disk, which is how
+// a downloaded app scans without a checkout to find `scan/scan.mjs` in.
+if (process.argv.includes('--scan')) {
+  await scanCli(process.argv.slice(2))
+  process.exit(process.exitCode ?? 0)
+}
+
 const PORT = Number(process.env.CLAUDO_PORT ?? 4747)
 const LIVE_MS = 5_000
 const SCAN_MS = 60_000
-const ROOT = dirname(import.meta.dir)
-const SCANNER = join(ROOT, 'scan/scan.mjs')
+
+/** The checkout, when there is one. A compiled daemon is not run from one. */
+const ROOT = COMPILED ? undefined : dirname(import.meta.dir)
 
 const store = makeStore(
   {
@@ -101,7 +113,7 @@ function refresh(opts: { rescan?: boolean } = {}) {
           },
         ),
         wantsScan
-          ? scanSessions(SCANNER).then(
+          ? scanSessions().then(
               out => out,
               (err: unknown) => {
                 state.scan = {
@@ -240,7 +252,9 @@ const server = Bun.serve({
   port: PORT,
   hostname: '127.0.0.1',
   idleTimeout: 0,
-  development: process.env.NODE_ENV !== 'production' ? { hmr: true } : false,
+  // The compiled daemon serves the page that was bundled into it; hot reload
+  // needs the source files, which only exist next to a checkout.
+  development: !COMPILED && process.env.NODE_ENV !== 'production' ? { hmr: true } : false,
 
   routes: {
     '/api/health': () => json({ ok: true, port: PORT, startedAt, pid: process.pid }),
@@ -397,11 +411,14 @@ const server = Bun.serve({
 const startedAt = Date.now()
 const url = `http://127.0.0.1:${server.port}`
 
-// A note for the plugin and the desktop app: where the board is, whether it is
-// still up, and which checkout it was started from — which is how an app that
-// was downloaded rather than built here finds the code to run.
+// A note for the plugin and anything else that wants the board: where it is,
+// and whether it is still up. `root` is only there when a checkout is what
+// started it, so that a stale path never outlives the thing it described.
 await store.board.change(data => data) // makes sure the store folder exists
-await writeFile(join(CLAUDO_DIR, 'daemon.json'), `${JSON.stringify({ url, port: server.port, pid: process.pid, startedAt, root: ROOT }, null, 2)}\n`)
+await writeFile(
+  join(CLAUDO_DIR, 'daemon.json'),
+  `${JSON.stringify({ url, port: server.port, pid: process.pid, startedAt, ...(ROOT ? { root: ROOT } : {}) }, null, 2)}\n`,
+)
 
 // The plugin writes the same files from any terminal; watching the folder picks
 // that up whatever editor or session made the change.

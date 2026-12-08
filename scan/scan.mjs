@@ -1,7 +1,12 @@
 #!/usr/bin/env node
-// Reads Claude Code session transcripts under ~/.claude/projects and prints a
+// Reads Claude Code session transcripts under ~/.claude/projects and returns a
 // JSON summary per session: how it ended, what it cost, how many tokens.
 // Summaries are cached by file size and mtime, so only changed files are read.
+//
+// Two ways in, because it has two callers. The plugin runs it as a script with
+// whatever node it can find; the board imports `scan` from it, so the whole
+// scanner lands inside the compiled daemon instead of being a file on disk
+// that a downloaded app would have to go looking for.
 //
 //   node scan.mjs [--days 14] [--exclude <sessionId>]
 
@@ -13,14 +18,6 @@ import { createInterface } from 'node:readline'
 
 const CACHE_VERSION = 4
 const LIVE_MS = 3 * 60 * 1000
-
-const args = process.argv.slice(2)
-const flag = name => {
-  const i = args.indexOf(name)
-  return i === -1 ? undefined : args[i + 1]
-}
-const days = Number(flag('--days') ?? 14)
-const exclude = flag('--exclude')
 
 const claudeDir = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude')
 const projectsDir = join(claudeDir, 'projects')
@@ -212,7 +209,8 @@ async function loadCache() {
   }
 }
 
-async function main() {
+/** Every session from the last `days` days, newest first. */
+export async function scan({ days = 14, exclude } = {}) {
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000
   const cached = await loadCache()
   const nextCache = {}
@@ -270,17 +268,38 @@ async function main() {
   await writeFile(cacheFile, JSON.stringify({ version: CACHE_VERSION, files: nextCache }))
 
   sessions.sort((a, b) => (b.end ?? '').localeCompare(a.end ?? ''))
-  process.stdout.write(
-    JSON.stringify({
-      generatedAt: new Date().toISOString(),
-      tzOffsetMin: new Date().getTimezoneOffset(),
-      days,
-      sessions,
-    }),
-  )
+  return {
+    generatedAt: new Date().toISOString(),
+    tzOffsetMin: new Date().getTimezoneOffset(),
+    days,
+    sessions,
+  }
 }
 
-main().catch(err => {
-  process.stderr.write(String(err?.stack ?? err))
-  process.exit(1)
-})
+/**
+ * Run as a command: read the flags, print the JSON, set the exit code. The
+ * write is awaited because the caller exits the moment this resolves, and a
+ * write to a pipe that nobody waited for arrives truncated or not at all.
+ */
+export async function cli(args) {
+  const flag = name => {
+    const i = args.indexOf(name)
+    return i === -1 ? undefined : args[i + 1]
+  }
+  try {
+    const out = await scan({ days: Number(flag('--days') ?? 14), exclude: flag('--exclude') })
+    await new Promise(done => process.stdout.write(JSON.stringify(out), done))
+  } catch (err) {
+    await new Promise(done => process.stderr.write(String(err?.stack ?? err), done))
+    process.exitCode = 1
+  }
+}
+
+// Run as a script, print it. Imported — by the board, or by the daemon that
+// re-runs itself to do the scanning — argv is someone else's, so stay quiet.
+//
+// Not the usual `import.meta.url === argv[1]` check: bundled into the daemon
+// every module shares the bundle's own `import.meta`, which makes that check
+// true for all of them, and the scan would print itself over the daemon's
+// stdout at startup. The name of the file node was handed is what survives.
+if (/(^|\/)scan\.mjs$/.test(process.argv[1] ?? '')) await cli(process.argv.slice(2))

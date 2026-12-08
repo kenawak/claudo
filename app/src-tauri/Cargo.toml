@@ -1,6 +1,6 @@
 [package]
 name = "claudo-app"
-version = "0.2.0"
+version = "0.3.0"
 description = "The claudo board, as a desktop app"
 edition = "2021"
 rust-version = "1.77"
@@ -11,7 +11,6 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-autostart = "2"
-serde_json = "1"
 
 [profile.release]
 codegen-units = 1
