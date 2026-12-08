@@ -193,24 +193,40 @@ async function toPrompt($: $, t: Todo) {
   $.ui.toast(isFilled ? 'In your prompt: Esc to get there, then Enter to send' : 'The prompt box is not open right now')
 }
 
-// A session started from an app may not have node on its PATH.
-const NODES = ['node', '/opt/homebrew/bin/node', '/usr/local/bin/node', '/usr/bin/node']
+// A session started from an app may not have node on its PATH — and a Mac
+// with Claude Code on it may not have node anywhere at all. The scanner is
+// plain ESM either way, so bun runs it just as well; whichever is there wins.
+const RUNTIMES = async ($: $) => {
+  const home = (await $.env.get('HOME')) ?? ''
+  return [
+    'node',
+    '/opt/homebrew/bin/node',
+    '/usr/local/bin/node',
+    '/usr/bin/node',
+    'bun',
+    `${home}/.bun/bin/bun`,
+    '/opt/homebrew/bin/bun',
+    '/usr/local/bin/bun',
+  ]
+}
 
 async function runScanner($: $) {
   let failure: unknown
-  for (const node of NODES) {
-    if (node.startsWith('/') && !(await $.fs.exists(node))) continue
+  for (const runtime of await RUNTIMES($)) {
+    if (runtime.startsWith('/') && !(await $.fs.exists(runtime))) continue
     try {
-      return await $.process.run([node, `${$.plugin.root}/scan/scan.mjs`, '--days', String(DAYS)], {
+      return await $.process.run([runtime, `${$.plugin.root}/scan/scan.mjs`, '--days', String(DAYS)], {
         timeoutMs: 180_000,
       })
     } catch (err) {
-      // Only a node that would not start is worth another try.
+      // Only a runtime that would not start is worth another try.
       if (err instanceof Error && /time|still running/i.test(err.message)) throw err
       failure = err
     }
   }
-  throw new Error(`could not run node (${failure instanceof Error ? failure.message : String(failure)})`)
+  throw new Error(
+    `could not run the scanner with node or bun (${failure instanceof Error ? failure.message : String(failure)})`,
+  )
 }
 
 function rescan($: $) {
