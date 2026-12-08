@@ -63,8 +63,8 @@
               Download for Mac
             </a>
             <div class="cmd">
-              <span class="p">$</span> bun run board
-              <button class="copy" type="button" data-copy="bun run board" aria-label="Copy command">
+              <span class="p">&rsaquo;</span> /plugin install claudo
+              <button class="copy" type="button" data-copy="/plugin install claudo" aria-label="Copy command">
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
               </button>
             </div>
@@ -285,19 +285,21 @@
                 Download claudo 0.3.0
               </a>
               <p class="dl-meta">.dmg · Apple silicon · macOS 11 or newer</p>
+              <p class="what">
+                <b>Drag it to Applications and open it.</b> That is the install. The board is inside the app — the
+                daemon, the page, the transcript reader and the runtime that serves them — so there is nothing to
+                clone, nothing to install, and no command to run first.
+              </p>
               <p class="caveat">
-                <b>It isn't signed, and you should know why.</b> There is no Apple Developer certificate behind claudo
-                yet, so macOS quarantines it on download and calls it damaged. One command tells macOS you meant it:
+                <b>macOS will stop you once, and you should know why.</b> There is no Apple Developer certificate
+                behind claudo yet, so it arrives quarantined and macOS calls it damaged. This is the one command, and
+                it is macOS you are answering, not claudo:
               </p>
               <pre><span class="c"># after dragging it to Applications</span>
 xattr -dr com.apple.quarantine /Applications/claudo.app</pre>
-              <p class="caveat">
-                <b>Or build it yourself and skip all that.</b> A build you made on your own Mac is signed by your own
-                Mac, so nothing quarantines it: <span class="mono">bun run app:install</span> after the clone.
-              </p>
               <p class="dl-meta">
-                Bigger than it looks for a board — the bun runtime, the page and the transcript reader are all in
-                there, which is what you get instead of a list of prerequisites.
+                Bigger than it looks for a board — that is the runtime and the page, carried so that you don't have to
+                go and fetch them.
               </p>
             </div>
             <div>
@@ -314,7 +316,7 @@ xattr -dr com.apple.quarantine /Applications/claudo.app</pre>
 /todo            <span class="c">open the pane</span>
 /todo tmr ship it</pre>
               <p class="what">
-                Or run the board from source, which is also how you work on it:
+                <b>Working on claudo</b> is the only reason to clone it — the app needs none of this:
               </p>
               <pre><span class="c"># needs bun 1.4 or newer</span>
 git clone <span class="g">https://github.com/kenawak/claudo.git</span>
