@@ -42,8 +42,12 @@ fi
 
 # ------------------------------------------------------------------ the daemon
 
+# The page is bundled through bun-plugin-tailwind, so this step — and only
+# this step — needs node_modules.
+[ -d node_modules ] || { say "installing build dependencies"; bun install; }
+
 say "compiling the board into one binary"
-bash scripts/daemon.sh
+bun run scripts/daemon.ts
 
 # ----------------------------------------------------------------- the bundles
 

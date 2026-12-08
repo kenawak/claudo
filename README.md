@@ -202,7 +202,7 @@ reading: a session can do a great deal and achieve nothing.
 | `server/` | the daemon: sources (live, scan, git), the snapshot builder, the HTTP + SSE routes |
 | `web/` | the page: React and Tailwind, served and transpiled by Bun with no build step |
 | `scan/scan.mjs` | the transcript reader, cached by file size and mtime — a script to the plugin, an import to the daemon |
-| `scripts/daemon.sh` | compiles the board into the one binary the app ships |
+| `scripts/daemon.ts` | compiles the board into the one binary the app ships |
 | `design-system/claudo-board/` | the generated design system the page is built from: `MASTER.md`, `tokens.css`, `tokens.json` |
 | `app/` | the desktop app: a Tauri shell that carries the compiled daemon, keeps it up, and comes back after a reboot |
 | `site/` | the product page: two static files, no build, open `site/index.html` or serve the folder |
