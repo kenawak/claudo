@@ -274,6 +274,13 @@ h2 .soft { color: var(--dim); }
 .get h3 { margin: 0 0 6px; font-size: 19px; font-weight: 600; letter-spacing: -0.02em; }
 .get .what { margin: 0 0 22px; font-size: 14.5px; color: var(--dim); max-width: 46ch; }
 .dl-meta { margin: 14px 0 0; font-family: var(--mono); font-size: 11.5px; color: var(--dim); }
+/* The one sentence the download card exists to make. It follows the button
+   and the file line, so it needs room above it and a voice brighter than the
+   notes around it — it is the promise, not a footnote. */
+.promise { margin: 22px 0 0; font-size: 14.5px; line-height: 1.65; color: var(--fg-soft); max-width: 46ch; }
+.promise b { color: var(--fg); font-weight: 600; }
+/* A line that introduces the block under it, after a block above it. */
+.get pre + .what { margin-top: 26px; }
 .caveat { margin: 26px 0 0; padding-top: 22px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--dim); max-width: 48ch; }
 .caveat b { color: var(--fg-soft); font-weight: 500; }
 

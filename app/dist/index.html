@@ -4,31 +4,58 @@
     <meta charset="utf-8" />
     <title>claudo</title>
     <style>
-      :root { color-scheme: dark }
+      /* The window before the board answers. Same ground, type and green as
+         the board itself, so the handover is not a change of scene. */
+      :root {
+        color-scheme: dark;
+        --bg: oklch(0.165 0.016 250);
+        --code: oklch(0.13 0.016 250);
+        --fg: oklch(0.97 0.006 250);
+        --soft: oklch(0.88 0.012 250);
+        --dim: oklch(0.73 0.022 250);
+        --line: oklch(0.515 0.019 250);
+        --running: oklch(0.8 0.19 148);
+        --stopped: oklch(0.8 0.15 78);
+      }
       body {
         margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 32px;
-        background: oklch(0.165 0.016 250); color: oklch(0.73 0.022 250);
+        background: var(--bg); color: var(--dim);
         font: 13px/1.7 "JetBrains Mono", ui-monospace, Menlo, monospace;
-        -webkit-font-smoothing: antialiased; text-align: center;
+        -webkit-font-smoothing: antialiased;
       }
+      /* One column for every state, so nothing shifts its left edge when the
+         type size changes. Children stretch to it instead of centring alone. */
+      .panel { width: min(54ch, 100%); }
       .dot {
-        width: 7px; height: 7px; border-radius: 999px; margin: 0 auto 14px;
-        background: oklch(0.8 0.19 148); animation: breathe 2s ease-in-out infinite;
+        width: 7px; height: 7px; border-radius: 999px; margin-bottom: 16px;
+        background: var(--running); animation: breathe 2s ease-in-out infinite;
       }
+      .dot.stopped { background: var(--stopped); animation: none }
       @keyframes breathe { 0%, 100% { opacity: 1 } 50% { opacity: 0.3 } }
-      b { color: oklch(0.97 0.006 250); font-weight: 600; display: block; margin-bottom: 6px }
-      p { margin: 0 auto; max-width: 52ch; text-align: left }
-      pre {
-        margin: 22px auto 0; padding: 16px 18px; max-width: 52ch; text-align: left;
-        border: 1px solid oklch(0.515 0.019 250); border-radius: 10px;
-        background: oklch(0.13 0.016 250); color: oklch(0.88 0.012 250);
-        font: inherit; overflow-x: auto;
+      h1 {
+        margin: 0 0 10px; font: inherit; font-size: 15px; font-weight: 600;
+        letter-spacing: -0.01em; color: var(--fg);
       }
-      pre .c { color: oklch(0.73 0.022 250) }
-      pre .g { color: oklch(0.8 0.19 148) }
-      em { color: oklch(0.88 0.012 250); font-style: normal; font-weight: 600 }
-      .mono { color: oklch(0.88 0.012 250) }
-      .after { margin-top: 18px; font-size: 12px }
+      p { margin: 0 }
+      p + p { margin-top: 12px }
+      pre {
+        margin: 20px 0 0; padding: 16px 18px;
+        border: 1px solid var(--line); border-radius: 10px;
+        background: var(--code); color: var(--soft);
+        font: inherit; line-height: 1.8;
+        /* The path is longer than the column. Wrapping beats a scrollbar
+           nobody will find in a window with no browser chrome. */
+        white-space: pre-wrap; overflow-wrap: anywhere;
+      }
+      pre .c { color: var(--dim) }
+      pre .g { color: var(--running) }
+      .after { margin-top: 20px; color: var(--dim) }
+      b, .key { color: var(--soft); font-weight: 600 }
+      .mono { color: var(--soft) }
+      /* Centred while it is only a dot and a line; the state that has
+         something to say is read left to right like anything else. */
+      .wait { text-align: center }
+      .wait .dot { margin-left: auto; margin-right: auto }
       [hidden] { display: none !important }
       @media (prefers-reduced-motion: reduce) { .dot { animation: none } }
     </style>
@@ -36,27 +63,33 @@
   <body>
     <!-- Two states, and the app picks between them: the board is coming up,
          or it was given 25 seconds and never answered. -->
-    <div id="starting">
-      <div class="dot"></div>
-      <b>Starting the board…</b>
-      127.0.0.1:4747
-    </div>
+    <main class="panel">
+      <div id="starting" class="wait">
+        <div class="dot"></div>
+        <h1>Starting the board…</h1>
+        <p>127.0.0.1:4747</p>
+      </div>
 
-    <div id="stalled" hidden>
-      <b>The board didn't come up</b>
-      <p>
-        The board runs inside this app, so there is nothing to install — which
-        also means this shouldn't happen. The menu bar icon can try again:
-        <em>Restart the daemon</em>. If it keeps happening, the daemon writes
-        the reason when it is run from a terminal:
-      </p>
-      <pre><span class="c"># the same board this app runs</span>
+      <div id="stalled" hidden>
+        <div class="dot stopped"></div>
+        <h1>The board didn't come up</h1>
+        <p>
+          It runs inside this app, so there is nothing to install and nothing
+          to find — which also means this shouldn't happen.
+        </p>
+        <p>
+          The menu bar icon can try again: <b>Restart the daemon</b>. If it
+          keeps happening, run the board from a terminal and it will say why:
+        </p>
+        <pre><span class="c"># the same board this app runs</span>
 /Applications/claudo.app/Contents/MacOS/<span class="g">claudod</span></pre>
-      <p class="after">
-        It needs the <span class="mono">claude</span> CLI on this Mac to see
-        your sessions, and <span class="mono">git</span> to read your repos.
-      </p>
-    </div>
+        <p class="after">
+          It wants the <span class="mono">claude</span> CLI to see your sessions
+          and <span class="mono">git</span> to read your repos, but it starts
+          without either.
+        </p>
+      </div>
+    </main>
 
     <script>
       if (location.search.includes('stalled')) {
