@@ -9,7 +9,9 @@ import { basename, join } from 'node:path'
 
 export const HOME = homedir()
 export const CLAUDE_DIR = process.env.CLAUDE_CONFIG_DIR ?? join(HOME, '.claude')
-export const CLAUDO_DIR = join(CLAUDE_DIR, 'claudo')
+// Overridable so a checkout can run the board against a copy of the store
+// rather than the one every session is writing to.
+export const CLAUDO_DIR = process.env.CLAUDO_DIR ?? join(CLAUDE_DIR, 'claudo')
 
 const SCAN_DAYS = Number(process.env.CLAUDO_SCAN_DAYS ?? 30)
 

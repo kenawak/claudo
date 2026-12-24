@@ -4,7 +4,7 @@
 
 import { isUnfinished, resumeCommand, sessionName, spendSince, whyLabel } from '../shared/sessions'
 import { addDays, dayOf } from '../shared/time'
-import { countStates } from '../shared/features'
+import { byOrder, countStates } from '../shared/features'
 import { type Progress, sessionOutcomes, sessionProgress, sessionWork, typicalWork } from '../shared/progress'
 import type { Feature, FeatureState, ProjectPrefs, Todo } from '../shared/types'
 import { type GitInfo, type LiveSession, type SessionSummary, displayName, projectRoot } from './sources'
@@ -430,3 +430,19 @@ export function buildDetail(input: {
   }
 }
 
+/**
+ * Every feature on every board, with the todos filed under each. One read
+ * serves the per-project board and the all-projects one alike. Todos go by the
+ * feature they name, not by project: one filed from a card carries no project.
+ */
+export type FeatureBoard = {
+  features: Feature[]
+  todos: Record<string, Todo[]>
+}
+
+export function buildFeatureBoard(features: Feature[], todos: Todo[]): FeatureBoard {
+  const byFeature: FeatureBoard['todos'] = {}
+  for (const t of todos) if (t.feature) (byFeature[t.feature] ??= []).push(t)
+  for (const list of Object.values(byFeature)) list.sort((a, b) => Number(a.isDone) - Number(b.isDone) || a.createdAt - b.createdAt)
+  return { features: features.slice().sort(byOrder), todos: byFeature }
+}

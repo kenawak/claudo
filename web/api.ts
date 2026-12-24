@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import type { ProjectDetail, Snapshot } from '../server/board'
+import type { FeatureBoard, ProjectDetail, Snapshot } from '../server/board'
+import { moveFeature, patchFeature } from '../shared/features'
 import type { Feature, FeatureState } from '../shared/types'
 
 // Types only: nothing from the server ships to the browser, but the page and
 // the daemon can never disagree about the shape of what they pass.
-export type { ProjectCard, ProjectDetail, SessionCard, Snapshot } from '../server/board'
+export type { FeatureBoard, ProjectCard, ProjectDetail, SessionCard, Snapshot } from '../server/board'
 
 async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -29,6 +30,10 @@ export const api = {
   addFeature: (input: { root: string; title: string; state?: FeatureState; why?: string }) =>
     send<Feature>('POST', '/api/features', input),
   patchFeature: (id: string, patch: Record<string, unknown>) => send('PATCH', `/api/features/${id}`, patch),
+  features: () => send<FeatureBoard>('GET', '/api/features'),
+  /** `before` is the card it lands in front of; none means the bottom. */
+  moveFeature: (id: string, state: FeatureState, before?: string) =>
+    send('PATCH', `/api/features/${id}`, { state, before: before ?? null }),
 }
 
 /**
@@ -69,22 +74,107 @@ export function useBoard() {
   return { snapshot, isConnected, error }
 }
 
-/** The open project, kept in the URL so a reload and the back button work. */
+export type View = 'projects' | 'features'
+
+/**
+ * Which view, and which project, kept in the URL so a reload and the back
+ * button work: `#/p/<slug>` is the table with a project open, `#/features` the
+ * board for every project and `#/features/<slug>` the board for one.
+ */
 export function useRoute() {
-  const read = () => {
-    const match = /^#\/p\/([^/?]+)/.exec(location.hash)
-    return match?.[1] ? decodeURIComponent(match[1]) : undefined
+  const read = (): { view: View; slug?: string } => {
+    const match = /^#\/(p|features)(?:\/([^/?]+))?/.exec(location.hash)
+    const view = match?.[1] === 'features' ? 'features' : 'projects'
+    return match?.[2] ? { view, slug: decodeURIComponent(match[2]) } : { view }
   }
-  const [slug, setSlug] = useState(read)
+  const [route, setRoute] = useState(read)
   useEffect(() => {
-    const onHash = () => setSlug(read())
+    const onHash = () => setRoute(read())
     addEventListener('hashchange', onHash)
     return () => removeEventListener('hashchange', onHash)
   }, [])
-  const open = useCallback((next?: string) => {
-    location.hash = next ? `#/p/${encodeURIComponent(next)}` : ''
+  const go = useCallback((view: View, slug?: string) => {
+    const base = view === 'features' ? '#/features' : slug ? '#/p' : ''
+    location.hash = slug ? `${base}/${encodeURIComponent(slug)}` : base
   }, [])
-  return { slug, open }
+  return { ...route, go }
+}
+
+/**
+ * Every feature board, refetched whenever the board moves. A drop shows at
+ * once — the page runs the same move the store will — and any read already in
+ * flight is ignored, since it was taken before the drop and would undo it.
+ */
+export function useFeatureBoard(generatedAt: number | undefined) {
+  const [board, setBoard] = useState<FeatureBoard | undefined>()
+  const latest = useRef(0)
+
+  const load = useCallback(() => {
+    const ticket = ++latest.current
+    api
+      .features()
+      .then(next => {
+        if (ticket === latest.current) setBoard(next)
+      })
+      .catch(() => undefined)
+  }, [])
+
+  // Read only while the board is on screen; the table has no use for it.
+  useEffect(() => {
+    if (generatedAt !== undefined) load()
+  }, [load, generatedAt])
+
+  const move = useCallback(
+    async (id: string, state: FeatureState, before?: string) => {
+      latest.current += 1
+      setBoard(b => b && { ...b, features: moveFeature(b.features, id, state, before, Date.now()) })
+      try {
+        await api.moveFeature(id, state, before)
+      } finally {
+        load()
+      }
+    },
+    [load],
+  )
+
+  const patch = useCallback(
+    async (id: string, change: Partial<Feature>) => {
+      latest.current += 1
+      setBoard(b => b && { ...b, features: patchFeature(b.features, id, change, Date.now()) })
+      try {
+        await api.patchFeature(id, change)
+      } finally {
+        load()
+      }
+    },
+    [load],
+  )
+
+  const remove = useCallback(
+    async (id: string) => {
+      latest.current += 1
+      setBoard(b => b && { ...b, features: b.features.filter(f => f.id !== id) })
+      try {
+        await api.patchFeature(id, { remove: true })
+      } finally {
+        load()
+      }
+    },
+    [load],
+  )
+
+  const add = useCallback(
+    async (root: string, title: string, state: FeatureState) => {
+      try {
+        return await api.addFeature({ root, title, state })
+      } finally {
+        load()
+      }
+    },
+    [load],
+  )
+
+  return { board, move, patch, remove, add }
 }
 
 /** Detail for one project, refetched whenever the board moves. */

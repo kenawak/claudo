@@ -1,5 +1,6 @@
+import { moveFeature, patchFeature } from './features'
 import { newId } from './todos'
-import type { BoardFile, Feature, FeaturesFile, ProjectPrefs, Todo, TodosFile } from './types'
+import type { BoardFile, Feature, FeatureState, FeaturesFile, ProjectPrefs, Todo, TodosFile } from './types'
 
 // One store, two runtimes. The plugin runs inside Claude Code and only has
 // `$.fs`; the board daemon has Bun's. Both get the same behaviour by handing
@@ -75,7 +76,9 @@ export function makeStore(fs: StoreFs, dir: string) {
 
     addFeature: (fields: Pick<Feature, 'root' | 'title'> & Partial<Feature>, now: number) =>
       features.change(data => {
-        const column = data.features.filter(f => f.root === fields.root && f.state === (fields.state ?? 'idea'))
+        // The bottom of its column, counted across every project, since that
+        // is what a column is (see moveFeature).
+        const column = data.features.filter(f => f.state === (fields.state ?? 'idea'))
         const feature: Feature = {
           id: newId(now),
           state: 'idea',
@@ -83,17 +86,22 @@ export function makeStore(fs: StoreFs, dir: string) {
           todos: [],
           createdAt: now,
           updatedAt: now,
-          order: column.length,
+          order: Math.max(-1, ...column.map(f => f.order)) + 1,
           ...fields,
         }
         return { next: { ...data, features: [...data.features, feature] }, result: feature }
       }),
 
     patchFeature: (id: string, patch: Partial<Feature>, now: number) =>
-      features.change(data => ({
-        ...data,
-        features: data.features.map(f => (f.id === id ? { ...f, ...patch, updatedAt: now } : f)),
-      })),
+      features.change(data => ({ ...data, features: patchFeature(data.features, id, patch, now) })),
+
+    /** A drop on the board: a state and a place in its column, in one write. */
+    moveFeature: (id: string, state: FeatureState | undefined, before: string | undefined, now: number) =>
+      features.change(data => {
+        const current = data.features.find(f => f.id === id)
+        if (!current) return data
+        return { ...data, features: moveFeature(data.features, id, state ?? current.state, before, now) }
+      }),
 
     removeFeature: (id: string) =>
       features.change(data => ({ ...data, features: data.features.filter(f => f.id !== id) })),

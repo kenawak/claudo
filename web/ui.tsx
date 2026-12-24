@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 
 import { Icon, type IconName } from './icons'
 import { type Tone, toneOf } from './status'
@@ -122,10 +122,12 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export function QuickAdd({
+  label = 'add',
   placeholder,
   hint,
   onSubmit,
 }: {
+  label?: string
   placeholder: string
   hint?: string
   onSubmit: (value: string) => void | Promise<void>
@@ -147,7 +149,7 @@ export function QuickAdd({
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="label">
-        add
+        {label}
       </label>
       <div className="flex gap-2">
         <input
@@ -222,4 +224,28 @@ export function Toast({ message }: { message?: string }) {
       </span>
     </div>
   )
+}
+
+/**
+ * A per-viewer setting — a folded column, a hidden sidebar — that survives a
+ * reload. Storage can be off or throw (a private window), and then the setting
+ * simply is not remembered; nothing that matters is kept here.
+ */
+export function useStored<T>(key: string, initial: T) {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const saved = localStorage.getItem(key)
+      return saved === null ? initial : (JSON.parse(saved) as T)
+    } catch {
+      return initial
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(value))
+    } catch {
+      // Not remembered, and that is all.
+    }
+  }, [key, value])
+  return [value, setValue] as const
 }

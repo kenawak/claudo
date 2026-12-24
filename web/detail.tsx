@@ -4,7 +4,6 @@ import { type ProjectDetail, type SessionCard, api } from './api'
 import { clip, money, oneLine, plain, shortPath, spend } from '../shared/format'
 import { ago, dayLabel } from '../shared/time'
 import type { Todo } from '../shared/types'
-import { FeatureBoard } from './features'
 import { Icon } from './icons'
 import { progressTone, sessionTone, statusOf } from './status'
 import { Bar, Button, Chip, Empty, IconButton, QuickAdd, Section } from './ui'
@@ -141,19 +140,21 @@ export function DetailPanel({
   detail,
   today,
   onClose,
+  onBoard,
   onCopy,
   onChanged,
 }: {
   detail: ProjectDetail
   today: string
   onClose: () => void
+  onBoard: () => void
   onCopy: (text: string, what: string) => void
   onChanged: () => void
 }) {
   const { card } = detail
   const status = statusOf(card.status)
   const panel = useRef<HTMLElement>(null)
-  const [tab, setTab] = useState<'todos' | 'features' | 'sessions' | 'project'>('todos')
+  const [tab, setTab] = useState<'todos' | 'sessions' | 'project'>('todos')
   const git = card.git
 
   // Opening the panel moves focus into it; Esc gives it back to the table.
@@ -167,13 +168,12 @@ export function DetailPanel({
   const open = detail.todos.filter(t => !t.isDone)
   const done = detail.todos.filter(t => t.isDone).slice(0, 2)
 
-  // Features counts what is in flight, not the total: a done pile of forty
+  // The board button counts what is left, not the total: a done pile of forty
   // would otherwise read as forty things needing attention.
-  const inFlight = detail.features.filter(f => f.state === 'next' || f.state === 'building' || f.state === 'broken')
+  const left = detail.features.filter(f => f.state !== 'done' && f.state !== 'parked').length
 
   const TABS = [
     { id: 'todos' as const, label: 'Todos', count: open.length },
-    { id: 'features' as const, label: 'Features', count: inFlight.length },
     { id: 'sessions' as const, label: 'Sessions', count: unfinished.length + history.length + live.length },
     { id: 'project' as const, label: 'Project' },
   ]
@@ -202,6 +202,11 @@ export function DetailPanel({
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           <Button variant="accent" icon="terminal" onClick={() => onCopy(`cd '${card.root}' && claude`, 'Terminal command copied')}>
             open here
+          </Button>
+          {/* Features live on their own board, full width, not in this panel. */}
+          <Button variant="quiet" icon="kanban" onClick={onBoard}>
+            features
+            <span className="mono text-[11px] text-dim">{left}</span>
           </Button>
           <IconButton
             icon="pin"
@@ -313,17 +318,6 @@ export function DetailPanel({
             </ul>
           )}
         </Section>
-      )}
-
-      {tab === 'features' && (
-        <FeatureBoard
-          root={card.root}
-          features={detail.features}
-          sessions={detail.sessions}
-          todos={detail.todos}
-          onChanged={onChanged}
-          onCopy={onCopy}
-        />
       )}
 
       {tab === 'sessions' && (

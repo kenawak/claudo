@@ -17,7 +17,7 @@ import { isFeatureState } from '../shared/features'
 import { makeStore } from '../shared/store'
 import { parseWhen } from '../shared/time'
 import type { Feature, FeatureState, ProjectPrefs } from '../shared/types'
-import { type ProjectCard, type Snapshot, buildDetail, buildSnapshot } from './board'
+import { type ProjectCard, type Snapshot, buildDetail, buildFeatureBoard, buildSnapshot } from './board'
 import {
   CLAUDO_DIR,
   COMPILED,
@@ -362,6 +362,10 @@ const server = Bun.serve({
     },
 
     '/api/features': {
+      GET: async () => {
+        const [{ features }, { todos }] = await Promise.all([store.features.read(), store.todos.read()])
+        return json(buildFeatureBoard(features, todos))
+      },
       POST: async req => {
         const input = await body<{ root?: string; title?: string; state?: FeatureState; why?: string }>(req)
         const title = input.title?.trim()
@@ -383,9 +387,16 @@ const server = Bun.serve({
 
     '/api/features/:id': {
       PATCH: async req => {
-        const input = await body<Partial<Feature> & { remove?: boolean }>(req)
+        const input = await body<Partial<Feature> & { remove?: boolean; before?: string | null }>(req)
         if (input.remove === true) {
           await after(store.removeFeature(req.params.id))
+          return json({ ok: true })
+        }
+        // A drop on the board names the card it landed in front of, or null
+        // for the bottom of the column — never a number the page worked out.
+        if (input.before !== undefined) {
+          const state = isFeatureState(input.state) ? input.state : undefined
+          await after(store.moveFeature(req.params.id, state, input.before ?? undefined, Date.now()))
           return json({ ok: true })
         }
         const patch: Partial<Feature> = {}

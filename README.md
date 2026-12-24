@@ -158,9 +158,23 @@ down with it.
 Todos are tasks for a day. Features are the other question — what you meant to
 build, and whether it is built — so each project has a board of them: **idea**
 (wanted, not committed to), **next**, **building**, **done**, **broken** (was
-working, is not now) and **parked**. It is the Features tab on a project, with
-the pipeline doubling as a filter; a feature opens to show the sessions that
-built it, the todos filed under it, and a field to file another.
+working, is not now) and **parked**.
+
+It is a kanban, full width, one column per state, under *Features* in the
+sidebar — which then lists your projects, so switching boards is one click, and
+starts with *Every project*: one board with what is left across all of them,
+each card labelled with where it lives. Drag a card to move or reorder it, or
+focus it and use the keyboard: arrows walk the board, `⇧←`/`⇧→` move it a state,
+`⇧↑`/`⇧↓` reorder it, `Enter` opens it, `n` starts a new one. A column folds
+to a strip when you do not need it (parked starts folded), `[` hides the
+sidebar, and the search box filters cards. An open card edits in place — title,
+why, notes, state — and shows the sessions that built it and the todos filed
+under it. A card pulses only while one of those sessions is open.
+
+Order is one list per state across every project, so a single project's board
+is the same order with the others left out, and a move made on either reads
+right on both. A state change lands on top of its new column — done reads
+newest first — wherever it comes from: a drag, the page, or Claude.
 
 What makes it worth keeping is that you are not the only one writing to it.
 Each session is handed the project's in-flight features in its system prompt,
@@ -171,8 +185,8 @@ what you ask for as an idea rather than letting it live only in a transcript,
 and a feature described twice is matched to the one already there instead of
 added again.
 
-Columns are deliberately not draggable and the states are deliberately not
-configurable: six states that mean something beat a board you have to maintain.
+The states are deliberately not configurable: six states that mean something
+beat a board you have to maintain.
 
 ### How far a session got
 
@@ -220,10 +234,14 @@ now — "Instrument", written in OKLCH in `web/theme.css` and mirrored in
 `site/styles.css`. A blue-cast near-black, one
 green that only ever means *running*, IBM Plex Sans with JetBrains Mono for every
 number and state, dense 8–32px spacing, and an app-shell layout — sidebar,
-filterable table, detail panel. Light mode is deliberately not offered; the
-source rates it not-recommended for this style, and one designed theme beats two
-half-designed ones. Rows are arrow-key navigable, `/` focuses search, `r`
-rescans, `Esc` closes the panel.
+filterable table, detail panel, and the feature kanban beside it. Light mode is
+deliberately not offered; the source rates it not-recommended for this style,
+and one designed theme beats two half-designed ones. Rows are arrow-key
+navigable, `/` focuses search, `r` rescans, `[` hides the sidebar, `Esc` closes
+the panel.
+
+To work on the board without touching the store every session writes to, point
+`CLAUDO_DIR` at a copy (`CLAUDO_DIR=/tmp/store CLAUDO_PORT=4748 bun run dev`).
 
 State lives in `~/.claude/claudo/`: `todos.json`, `board.json` (what you decided
 about each project), `features.json`, and the scanner's cache. All of it is
